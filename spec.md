@@ -1,797 +1,609 @@
-**PapApp - Spec.md v1.2**
+# PapApp — Especificación Funcional y Técnica (Spec.md)
 
-Estado: Aprobado para diseño e implementación
+- **Estado:** Aprobado para diseño detallado e implementación
+- **Versión:** 1.3
+- **Fecha:** Noviembre 2026
 
-Versión: 1.2
+---
 
-Fecha: Octubre 2026
+## 1. Resumen
 
-# **1. Resumen**
-PapApp es un sistema web interno de gestión comercial, inventario, cartera, proveedores, caja y reportes para una empresa dedicada a la compra y venta de bultos de papa.
+**PapApp** es un sistema web interno de gestión comercial, inventario, cartera, proveedores, préstamos, caja y reportes para una empresa comercializadora de bultos de papa.
 
-El sistema permitirá controlar inventario, compras, ventas de contado y crédito, pagos, recaudos, gastos operativos, préstamos y cierre diario de caja.
+El sistema permite controlar existencias en bultos, compras con costo integral de adquisición, clasificación con absorción de merma, ventas de contado/crédito/mixtas, devoluciones, cuentas por cobrar, cuentas por pagar, gastos operativos, préstamos y cierre diario de caja diferenciando efectivo y transferencias.
 
-PapApp funcionará como sistema operativo interno del negocio y no reemplazará el sistema contable oficial (SIGO).
+PapApp opera **100% offline en red local (LAN)** como sistema operativo interno del negocio y **no reemplaza** el sistema contable oficial (**SIGO**), pero facilita la labor contable mediante reportes conciliados y exportación a **CSV / Excel (`.xlsx`)**.
 
-# **2. Objetivos del Negocio**
-## **OBJ-01**
-Conocer el inventario real disponible en cualquier momento.
-## **OBJ-02**
-Controlar las cuentas por cobrar derivadas de ventas a crédito.
-## **OBJ-03**
-Controlar las cuentas por pagar a proveedores.
-## **OBJ-04**
-Controlar el flujo de caja diario.
-## **OBJ-05**
-Calcular la rentabilidad real del negocio.
-## **OBJ-06**
-Reducir errores operativos.
-## **OBJ-07**
-Mantener trazabilidad completa de todas las operaciones.
-## **OBJ-08**
-Centralizar la información comercial y financiera del negocio.
+---
 
-# **3. Fuera de Alcance**
-No forman parte de la versión 1.x:
+## 2. Objetivos del Negocio
+
+- **OBJ-01:** Conocer el inventario real disponible por variedad y clasificación en cualquier momento.
+- **OBJ-02:** Controlar las cuentas por cobrar a clientes, sus cupos, niveles de riesgo y cartera vencida.
+- **OBJ-03:** Controlar las cuentas por pagar a proveedores y costos asociados a las compras.
+- **OBJ-04:** Controlar el flujo y arqueo diario de dinero separando **Efectivo físico** y **Transferencias**.
+- **OBJ-05:** Calcular la rentabilidad real del negocio en dos niveles: **Utilidad Bruta** y **Utilidad Operativa Neta**.
+- **OBJ-06:** Agilizar la digitalización diaria de operaciones desde cuaderno de ventas reduciendo errores de cálculo.
+- **OBJ-07:** Mantener trazabilidad e inmutabilidad completa de todas las operaciones financieras y de inventario.
+- **OBJ-08:** Centralizar la información operativa y facilitar su exportación manual hacia **SIGO**.
+
+---
+
+## 3. Fuera de Alcance (Versión 1.x)
+
+No forman parte de la versión `1.x`:
 
 - Facturación electrónica DIAN.
+- Nómina formal y seguridad social.
+- Declaraciones tributarias y contabilidad oficial NIIF.
+- Integración automática por API con **SIGO** (se resuelve vía exportación CSV/Excel).
+- Conciliación bancaria automática con portales bancarios.
+- Operación multiempresa o multisucursal / multibodega.
+- Aplicación móvil nativa en tiendas (iOS / Android).
+- Lectores de códigos de barras o básculas electrónicas integradas.
+- Impresión en tirilla térmica POS de 58mm/80mm (todos los documentos se emiten en **Media Carta / A4**).
+- Segregación compleja de múltiples roles operativos (en `1.x` opera un único rol administrativo completo; ver `ADR-007`).
+
+---
+
+## 4. Contexto Operativo
+
+### 4.1 Operación Actual
+- Una empresa, una bodega y un punto de venta.
+- En piso de bodega, el vendedor anota las ventas del día en un cuaderno físico.
+- **Una sola persona (auxiliar contable / administración)** digitaliza las operaciones del cuaderno, registra compras, pagos, gastos y ejecuta el cierre de caja en PapApp.
+- El propietario puede ingresar para consulta de reportes, supervisión o gestión directa.
 
-- Nómina formal.
+### 4.2 Conectividad y Red Local
+- El sistema debe operar **100% sin conexión a Internet** dentro de la red local (LAN / Wi-Fi) de la bodega.
+- Todas las dependencias (fuentes tipográficas, iconos, librerías JS/CSS y motor de PDFs) deben servirse localmente desde los contenedores sin llamadas a CDNs externos.
 
-- Declaraciones tributarias.
+### 4.3 Dispositivos de Acceso y Experiencia de Uso (UX)
+- **Computador principal (foco operativo primario):** Formularios optimizados para **captura rápida por teclado** al transcribir múltiples ventas seguidas desde el cuaderno diario.
+- **Tablet y Smartphone:** Interfaz web *responsive* para consultas rápidas de inventario, cartera, estados de cuenta y reportes dentro de la red Wi-Fi local.
 
-- Contabilidad oficial.
+---
 
-- Integración automática con SIGO.
+## 5. Usuarios, Autenticación y Permisos
 
-- Integración bancaria.
+### 5.1 Modelo de Rol Único en v1.x (`ADMINISTRADOR`)
+Dado que la digitalización y administración del sistema recae en una única persona operativa (con acceso ocasional del propietario), en la versión `1.x` se maneja un **único rol con permisos completos (`ADMINISTRADOR`)**:
 
-- Multiempresa.
+- Gestión de usuarios y configuración del negocio.
+- Gestión del catálogo de productos, clientes y proveedores.
+- Registro de compras, costos asociados, clasificaciones, mermas y ajustes de inventario.
+- Registro ágil de ventas (contado, crédito y mixtas), devoluciones y abonos de cartera.
+- Apertura, gestión de ingresos/egresos, préstamos y cierre de sesiones de caja.
+- Anulación y reversión controlada de movimientos con motivo obligatorio.
+- Generación de PDFs, consulta de auditoría, exportación CSV/Excel y gestión de copias de seguridad.
 
-- Múltiples sucursales.
+### 5.2 Cuentas Nominativas y Seguridad de Acceso
+- Aunque exista un solo rol funcional, **cada persona que use el sistema tendrá su propio usuario** (ej. `auxiliar`, `admin`) para preservar trazabilidad individual en el registro de auditoría.
+- Si un usuario pasa a estado `inactivo`, el backend rechazará inmediatamente cualquier petición autenticada con su token activo.
 
-- Aplicación móvil nativa.
+---
 
-- Lectores de código de barras.
+## 6. Catálogo de Productos
 
-- Gestión documental avanzada.
+### 6.1 Regla General y Tipos de Producto
+Cada variedad y grado de selección comercial se administra como un producto independiente en inventario. El sistema soporta tres tipos lógicos dentro del catálogo:
 
-# **4. Contexto Operativo**
-## **Operación actual**
-- Una empresa.
+1. **Papa Sucia / Sin Clasificar (`SUCIA`):** Permite ingresar viajes de papa bruta antes de pasar por selección/clasificación (ej. *Capira Sucia*, *Pastusa Sucia*).
+2. **Clasificada Principal (`CLASIFICADA`):** Producto comercial principal listo para venta (ej. *Capira Primera*, *Capira Tronco*, *Capira Medio Pollo*).
+3. **Subproducto (`SUBPRODUCTO`):** Derivados de menor valor comercial obtenidos al clasificar, los cuales cuentan con un costo unitario de referencia sugerido.
 
-- Una bodega.
+> **Flexibilidad de compra:** El negocio puede comprar tanto un producto tipo `SUCIA` (para clasificarlo después) como comprar directamente variedades ya `CLASIFICADAS` listas para la venta.
 
-- Un punto de venta.
+### 6.2 Productos Iniciales (Semilla)
+- `Capira Sucia (Sin Clasificar)` — Tipo: `SUCIA`
+- `Capira Primera` — Tipo: `CLASIFICADA`
+- `Capira Tronco` — Tipo: `CLASIFICADA`
+- `Capira Medio Pollo` — Tipo: `CLASIFICADA`
+- `Capira Menuda` — Tipo: `SUBPRODUCTO`
+- `Capira Peladora` — Tipo: `SUBPRODUCTO`
+- `Capira Rechazo` — Tipo: `SUBPRODUCTO`
+- `Capira Sobras` — Tipo: `SUBPRODUCTO`
 
-- Un administrador (dueño).
+### 6.3 Escalabilidad del Catálogo
+El usuario puede crear sin intervención técnica nuevas variedades (*Nevada*, *Roja*, *Pastusa*, *Puracé*, *Única*, etc.) con sus respectivas clasificaciones.
 
-- Una auxiliar contable.
+### 6.4 Datos de Producto
+- `Nombre` (único)
+- `Variedad` (ej. Capira, Pastusa, Nevada)
+- `Tipo` (`SUCIA` | `CLASIFICADA` | `SUBPRODUCTO`)
+- `Peso estándar por bulto (Kg)` (`50.00 Kg` por defecto, configurable por producto)
+- `Costo unitario de referencia` (opcional; usado como valor sugerido al ingresar subproductos en una clasificación)
+- `Stock actual (Bultos)` (calculado/controlado transaccionalmente)
+- `Costo promedio ponderado actual` (moneda por bulto)
+- `Estado` (`Activo` / `Inactivo`)
+- `Observaciones`
 
-- Posibles vendedores.
-## **Conectividad**
-El sistema debe operar completamente sin Internet.
-## **Acceso**
-- Navegador web.
+---
 
-- Computador principal.
+## 7. Reglas de Medición y Precisión Numérica
 
-- Tablet.
+### 7.1 Unidad Operativa Oficial
+- La unidad oficial de inventario, compra, clasificación, merma y venta es el **`Bulto`**.
+- Todos los saldos y movimientos de inventario se almacenan exclusivamente en bultos.
 
-- Smartphone mediante interfaz responsive.
+### 7.2 Cantidades Fraccionadas y Precisión Decimal
+- Se permiten fracciones decimales de bulto (ej. `0.25`, `0.50`, `1.50`, `10.75` bultos).
+- **Regla técnica estricta:** Queda prohibido el uso de coma flotante binaria (`Float` / `Double`) en base de datos y lógica financiera.
+  - Cantidades en bultos: `DECIMAL(12, 2)` (mínimo `0.01` bultos).
+  - Valores monetarios (COP): `DECIMAL(14, 2)` con redondeo estándar comercial (`HALF_UP`).
 
-# **5. Usuarios y Roles**
-## **Administrador**
-Permisos:
+### 7.3 Conversión Informativa a Kilogramos
+- La equivalencia en kilogramos se calcula únicamente con fines informativos en pantalla y reportes usando el atributo del producto:
+  `Kilogramos Informativos = Cantidad en Bultos × Peso Estándar por Bulto del Producto (50 Kg por defecto)`.
 
-- Gestión de usuarios.
+---
 
-- Configuración del sistema.
+## 8. Gestión de Inventario
 
-- Gestión de productos.
+- **Operaciones controladas en Kardex:** Compras, Ventas, Devoluciones de Venta, Salidas/Entradas por Clasificación, Mermas, Ajustes de Inventario y Reversiones por Anulación.
+- **Inventario Negativo Prohibido:** El sistema impedirá cualquier registro, salida o anulación de entrada cuya ejecución deje el stock de un producto por debajo de `0.00` bultos. Se aplicará bloqueo transaccional en base de datos (`SELECT ... FOR UPDATE` + restricción `CHECK (stock_bultos >= 0)`).
+- **Gestión sin Lotes:** Se mantienen existencias acumuladas y un único costo promedio ponderado vigente por producto.
 
-- Ajustes de inventario.
+---
 
-- Anulación de movimientos.
+## 9. Clasificación de Inventario
 
-- Correcciones.
+### 9.1 Descripción del Proceso
+En el proceso de selección/clasificación sale una cantidad de un **Producto Origen** (ej. *Capira Sucia* o *Capira Primera* por seleccionar) y se transforma en uno o varios **Productos Destino** (un producto principal + subproductos), pudiendo generar una **Pérdida / Merma física** (tierra, papa podrida, deshidratación).
 
-- Gestión de préstamos.
+### 9.2 Regla de Balance de Masa (Físico)
+La suma en bultos de todos los productos generados más la pérdida debe ser exactamente igual a la cantidad de bultos tomada del producto origen:
 
-- Gestión financiera.
-
-- Apertura y cierre de caja.
-
-- Consulta de todos los reportes.
-
-## **Auxiliar Contable**
-Permisos:
-
-- Compras.
-
-- Proveedores.
-
-- Registro de pagos.
-
-- Registro de ingresos.
-
-- Registro de egresos.
-
-- Gestión de cartera.
-
-- Cierre diario de caja.
-
-## **Operador de Ventas**
-Permisos:
-
-- Registrar ventas (contado y crédito).
-
-- Consultar clientes.
-
-- Modificar datos no monetarios de ventas del día (ej. notas, datos del cliente).
-
-Restricciones:
-
-- No puede modificar precios, cantidades o valores de ventas ya registradas sin autorización del Administrador (para no descuadrar caja ni inventario).
-
-- No puede anular movimientos financieros.
-
-- No puede realizar ajustes de inventario.
-
-- No puede modificar cierres de caja.
-
-# **6. Catálogo de Productos**
-## **Regla General**
-Cada clasificación comercial de papa se maneja como un producto independiente.
-## **Productos Iniciales**
-- Capira Primera
-
-- Capira Tronco
-
-- Capira Medio Pollo
-
-- Capira Menuda
-
-- Capira Peladora
-
-- Capira Rechazo
-
-- Capira Sobras
-## **Productos Futuros**
-El sistema debe permitir agregar sin intervención técnica:
-
-- Nevada
-
-- Roja
-
-- Pastusa
-
-- Puracé
-
-- Otras variedades
-## **Datos de Producto**
-`Nombre` `Descripción` `Peso estándar por bulto (50 Kg por defecto)` `Activo/Inactivo` `Observaciones`
-
-# 7. Reglas de Medición
-## Unidad Operativa Oficial
-La unidad oficial de operación del negocio es:
-
-| 1     `Bulto`2      |
-| --- |
-Todos los movimientos deben almacenarse en bultos.
-
-## Cantidades Decimales
-Se permiten cantidades fraccionadas.
-
-Ejemplos:
-
-| 1     `0.25 Bultos`2     `0.50 Bultos`3     `1.50 Bultos`4     `10.75 Bultos` |
-| --- |
-## Conversión Informativa
-Para fines informativos:
-
-| 1     `1 Bulto = 50 Kg` |
-| --- |
-La equivalencia en kilogramos será calculada automáticamente únicamente para visualización y reportes.
-
-El sistema NO utilizará kilogramos como unidad principal de inventario.
-
-# 8. Gestión de Inventario
-## Objetivos
-Controlar:
-
-- Existencias.
-
-- Entradas.
-
-- Salidas.
-
-- Clasificaciones.
-
-- Mermas.
-
-- Ajustes.
-
-## Inventario Negativo
-Prohibido.
-
-El sistema no permitirá registrar movimientos que produzcan inventario negativo.
-
-## Gestión sin Lotes
-Decisión adoptada:
-
-| 1     `No se manejarán lotes.` |
-| --- |
-El sistema mantendrá únicamente existencias acumuladas por producto.
-
-# 9. Clasificación de Inventario
-## Descripción
-El negocio realiza clasificación de papa.
-
-Durante este proceso un producto puede transformarse en otros productos.
-
-Además, la clasificación puede generar pérdidas.
-
-## Ejemplo
-Entrada:
-
-| 1     `20 bultos Capira Primera` |
-| --- |
-Resultado:
-
-| 1     `15 bultos Capira Primera`2     `3 bultos Capira Menuda`3     `1 bulto Capira Rechazo`4     `0.5 bultos Capira Sobras`5     `0.5 bultos Pérdida` |
-| --- |
-## Regla de Balance de Masa
-La suma de productos generados más la pérdida debe ser igual a la cantidad clasificada.
-
-| 1     `Inventario Clasificado`2     3     `=`4     5     `Productos Generados`6     7     `+`8     9     `Pérdida` |
-| --- |
-
-## Regla de Valoración de Costos en Clasificación
-- **Absorción de Pérdida:** El producto principal clasificado (ej. Capira Primera) absorbe el costo monetario de la merma/pérdida, lo cual eleva su costo unitario útil real.
-- **Subproductos:** Los subproductos derivados (Menuda, Rechazo, Sobras) ingresan al inventario a un costo base de referencia proporcional o menor acorde a su valor comercial estimado.
-
-## Datos de Clasificación
-
-
-| 1     `Fecha`2     `Producto origen`3     `Cantidad origen`4     `Productos destino`5     `Cantidades destino`6     `Cantidad perdida`7     `Observaciones`8     `Usuario` |
-| --- |
-# 10. Compras
-## Objetivo
-Registrar entradas de inventario.
-
-**Nota:** El precio de compra de la papa sucia registrado aquí NO es el costo final de inventario. El costo unitario real de entrada se calcula mediante el Costo Integral de Adquisición (ver Sección 18).
-
-## Datos Mínimos
-
-
-| 1     `Fecha`2     `Proveedor`3     `Producto`4     `Cantidad (Bultos)`5     `Precio Unitario por Bulto`6     `Valor Total`7     `Forma de Pago`8     `Observaciones` |
-| --- |
-## Modalidades
-### Compra de Contado
-Genera:
-
-| 1     `Entrada Inventario`2     `+`3     `Salida de Caja` |
-| --- |
-### Compra a Crédito
-Genera:
-
-| 1     `Entrada Inventario`2     `+`3     `Cuenta por Pagar` |
-| --- |
-# 11. Ventas
-## Modalidades
-### Venta de Contado
-Genera:
-
-| 1     `Salida Inventario`2     `+`3     `Ingreso Caja` |
-| --- |
-### Venta a Crédito
-Genera:
-
-| 1     `Salida Inventario`2     `+`3     `Cuenta por Cobrar` |
-| --- |
-## Estructura de Transacción
-Toda venta (y compra) es **Multi-ítem**: un encabezado de transacción (cliente, fecha, forma de pago, total) con $N$ líneas de detalle (producto, cantidad en bultos, precio unitario pactado, descuento, subtotal).
-
-## Política de Precios
-No existe lista fija de precios.
-
-El precio es negociado según:
-
-- Cliente.
-
-- Cantidad.
-
-- Condiciones de mercado.
-
-- Competencia.
-
-- Decisión del vendedor.
-
-## Datos de Venta
-
-
-| 1     `Fecha`2     `Cliente`3     `Detalle Productos`4     `Total Transacción`5     `Forma de Pago`6     `Observaciones`7     `Vendedor` |
-| --- |
-# 12. Clientes
-## Datos
-
-
-| 1     `Nombre`2     `Teléfono`3     `Dirección`4     `Observaciones`5     `Nivel de Riesgo` |
-| --- |
-## Niveles de Riesgo
-
-
-| 1     `Excelente`2     `Bueno`3     `Regular`4     `Restringido`5     `Bloqueado` |
-| --- |
-## Operaciones
-- Crear cliente.
-
-- Actualizar cliente.
-
-- Consultar deuda.
-
-- Consultar historial.
-
-- Registrar abonos.
-
-- Consultar cartera.
-
-# 13. Proveedores
-## Operaciones
-- Crear proveedor.
-
-- Registrar compra.
-
-- Consultar saldo.
-
-- Registrar pago parcial.
-
-- Registrar pago total.
-
-- Consultar historial.
-
-# 14. Caja
-## Apertura Diaria
-La apertura utilizará:
-
-| 1     `Saldo Final del Día Anterior` |
-| --- |
-## Ingresos
-Categorías iniciales:
-
-| 1     `Venta Contado`2     `Abono Ventas`3     `Préstamo Recibido`4     `Descuento`5     `Ajuste Contable`6     `Otros` |
-| --- |
-## Egresos
-Categorías iniciales:
-
-| 1     `Pago Proveedor`2     `Pago Cargue y Descargue`3     `Flete`4     `Lavada`5     `Préstamo`6     `Cafetería`7     `Costales`8     `Papelería`9     `Propina`10     `Pasada`11     `Seguro`12     `Coomerca`13     `Subsidio`14     `Gastos Banco`15     `Ajuste Contable`16     `Descuento`17     `Salario`18     `Servicios Públicos`19     `Otros` |
-| --- |
-# 15. Gestión de Préstamos
-## Préstamo al Propietario
-Cuando el dueño retira dinero de caja:
-
-| 1     `Caja`2     `↓`3     `Préstamo al Propietario` |
-| --- |
-Genera:
-
-| 1     `Egreso`2     `Cuenta Pendiente` |
-| --- |
-Cuando devuelve el dinero:
-
-| 1     `Ingreso`2     `Disminución de Deuda` |
-| --- |
-## Préstamos Externos
-Permite registrar obligaciones con:
-
-- Bancos.
-
-- Prestamistas.
-
-- Socios.
-
-- Terceros.
-
-Operaciones:
-
-- Crear obligación.
-
-- Consultar saldo.
-
-- Registrar pagos.
-
-- Consultar historial.
-
-# 16. Mermas
-## Motivos Permitidos
-
-
-| 1     `Daño`2     `Descomposición`3     `Error Operativo`4     `Ajuste Autorizado`5     `Otros`6      |
-| --- |
-## Efectos
-
-
-| 1     `Reduce Inventario`2     `Genera Auditoría`3     `No Genera Venta`4     `No Genera Ingreso` |
-| --- |
-# 17. Cierre de Caja
-## Objetivo
-Conciliar ingresos, egresos y saldo final.
-
-## Información Calculada
-
-
-| 1     `Ventas Contado`2     3     `+`4     5     `Abonos Recibidos`6     7     `+`8     9     `Otros Ingresos`10     11     `=`12     13     `Total Entradas` |
-| --- |
-
-
-| 1     `Pagos Proveedores`2     3     `+`4     5     `Gastos`6     7     `+`8     9     `Préstamos`10     11     `=`12     13     `Total Salidas` |
-| --- |
-
-
-| 1     `Saldo Inicial`2     3     `+`4     5     `Entradas`6     7     `-`8     9     `Salidas`10     11     `=`12     13     `Saldo Esperado` |
-| --- |
-## Datos de Cierre
-
-
-| 1     `Fecha`2     `Saldo Inicial`3     `Entradas`4     `Salidas`5     `Saldo Esperado`6     `Saldo Real`7     `Diferencia`8     `Observaciones`9     `Usuario` |
-| --- |
-# 18. Método de Costeo
-## Costo Integral de Adquisición
-El costo unitario de inventario NO es únicamente el precio de compra de la papa sucia.
-
-El costo real de entrada al inventario es el **Costo Integral de Adquisición**, que incluye todos los costos necesarios para tener la papa lista para venta:
-
-### Componentes del Costo Integral
-
-| Componente | Descripción |
-| --- | --- |
-| Costo Papa Sucia | Precio de compra al proveedor |
-| Lavada | Costo del proceso de lavado |
-| Flete | Costo de transporte |
-| Descargue | Costo de cargue y descargue |
-
-### Fórmula del Costo Unitario de Entrada
-
-```
-Costo Unitario de Entrada (Papa Lavada)
-=
-(Costo Papa Sucia + Lavada + Flete + Descargue)
-/
-Cantidad de Bultos Procesados
+```text
+Cantidad Origen = Bultos Producto Principal + Σ(Bultos Subproductos) + Cantidad Perdida
 ```
 
-### Ejemplo
-Se compran 100 bultos de Capira Primera:
+**Ejemplo físico:**
+- **Entrada (Origen):** `20.00 bultos` de *Capira Sucia* (a un costo promedio vigente de `$90.000 / bulto` → Valor total saliente = `$1.800.000`).
+- **Resultado (Destino):**
+  - `15.00 bultos` *Capira Primera* (Producto Principal)
+  - `3.00 bultos` *Capira Menuda* (Subproducto)
+  - `1.00 bulto` *Capira Rechazo* (Subproducto)
+  - `0.50 bultos` *Capira Sobras* (Subproducto)
+  - `0.50 bultos` *Pérdida por clasificación*
+- **Verificación:** `15.00 + 3.00 + 1.00 + 0.50 + 0.50 = 20.00 bultos` ✅
 
-| Concepto | Valor |
-| --- | --- |
-| Costo Papa Sucia (100 bultos × $80.000) | $8.000.000 |
-| Lavada | $500.000 |
-| Flete | $300.000 |
-| Descargue | $200.000 |
-| **Total Costo Integral** | **$9.000.000** |
-| **Costo Unitario de Entrada** | **$90.000 / bulto** |
+### 9.3 Regla Matemática de Valoración y Absorción de Merma
+Para conservar exactamente el valor contable del inventario sin inflar artificialmente el costo de los subproductos:
 
-### Regla
-El sistema debe tomar la suma total de los costos asociados a una entrada de inventario (compra + lavada + flete + descargue), dividirla entre la cantidad de bultos procesados, y el valor resultante es el costo unitario de entrada que se utilizará para calcular el Costo de Ventas y la Utilidad.
+1. **Valor Total de Origen (`V_origen`):**
+   `V_origen = Cantidad Origen × Costo Promedio Vigente del Producto Origen`
+2. **Valoración de Subproductos (`V_sub`):**
+   Cada subproducto `k` recibe un costo unitario asignado `c_sub[k]` (precargado con el `costo_referencia` del catálogo y editable por el usuario durante la clasificación):
+   `V_sub = Σ (Bultos_Subproducto[k] × c_sub[k])`
+   - *Validación obligatoria:* `V_sub` no puede superar `V_origen`.
+3. **Absorción en Producto Principal (`c_principal`):**
+   El producto marcado como **Principal** en la clasificación absorbe el remanente completo del valor de origen (incluyendo el costo monetario de los bultos perdidos):
+   ```text
+   Costo Unitario Entrada Principal = (V_origen - V_sub) / Bultos Producto Principal
+   ```
+   - *Caso borde:* Si en una clasificación excepcional no se obtiene producto principal (`Bultos Producto Principal = 0`) y `V_origen > V_sub`, el remanente `(V_origen - V_sub)` se registra directamente como **Gasto por Merma en Clasificación**.
+4. **Actualización de Promedio Ponderado:**
+   Cada línea resultante (principal y subproductos) ingresa a su respectivo producto recalculando su **Costo Promedio Ponderado**.
 
-## Método Oficial de Valoración
+### 9.4 Datos de Clasificación
+- `Consecutivo`, `Fecha`, `Producto origen`, `Cantidad origen`, `Costo unitario origen`, `Detalle de productos destino` (`producto`, `es_principal`, `cantidad_bultos`, `costo_unitario_asignado/calculado`), `Cantidad perdida`, `Observaciones`, `Usuario`.
 
+---
 
-| 1     `Promedio Ponderado` |
-| --- |
+## 10. Compras y Costo Integral de Adquisición
 
-Una vez calculado el Costo Unitario de Entrada (papa lavada), este valor alimenta el cálculo de Promedio Ponderado del inventario.
+### 10.1 Estructura Multi-ítem y Costos Capitalizables
+Toda compra posee un encabezado y `N` líneas de productos comprados al proveedor, además de los costos logísticos y de adecuación necesarios para dejar la papa disponible (`Lavada`, `Flete`, `Descargue`).
 
-## Fórmula del Promedio Ponderado
+### 10.2 Datos de Compra
+- **Encabezado:** `Consecutivo (CP-...)`, `Fecha`, `Proveedor`, `Modalidad de Pago al Proveedor` (`CONTADO` | `CREDITO`), `Medio de Pago` (si es contado: `EFECTIVO` | `TRANSFERENCIA`), `Fecha de Vencimiento` (si es crédito), `Costo Lavada`, `Costo Flete`, `Costo Descargue`, `Observaciones`, `Usuario`.
+- **Detalle por línea:** `Producto`, `Cantidad (Bultos)`, `Precio Unitario Papa`, `Descuento línea`, `Subtotal Papa`, `Costo Adicional Prorrateado`, `Costo Unitario Integral`.
 
+### 10.3 Prorrateo y Desacople Caja vs. Costo (Prevención de Doble Conteo)
+1. **Prorrateo por volumen (bultos):** Si una compra incluye varios productos, la suma `Costos Adicionales = Lavada + Flete + Descargue` se distribuye entre las líneas de forma proporcional a la **cantidad de bultos** de cada línea:
+   ```text
+   Costo Adicional por Bulto = (Lavada + Flete + Descargue) / Total Bultos de la Compra
+   Costo Unitario Integral Línea = (Subtotal Neto Línea / Bultos Línea) + Costo Adicional por Bulto
+   ```
+2. **Pago separado de costos adicionales sin doble contabilización:**
+   - La deuda o pago de la papa corresponde al `Proveedor`, mientras que `Lavada`, `Flete` y `Descargue` suelen pagarse en efectivo o transferencia a terceros (lavadores, transportadores, coteros) en el momento de la compra o posteriormente.
+   - Al desembolsar estos rubros desde Caja (en el acto o después vinculándolos a la `Compra`), el movimiento de Caja se marca con naturaleza **`COSTO_CAPITALIZABLE_COMPRA`**.
+   - **Efecto financiero exacto:** Resta dinero del arqueo de Caja (`Efectivo` o `Transferencia`), pero **NO se suma como Gasto Operativo** en el Estado de Resultados, ya que su costo ya quedó capitalizado dentro del valor del inventario y afectará la utilidad vía **Costo de Ventas** cuando se venda la papa.
 
+### 10.4 Modalidades frente al Proveedor
+- **Compra de Contado:** Genera `Entrada a Inventario (a Costo Integral)` + `Salida de Caja (Efectivo o Transferencia)` por el valor neto pagado al proveedor.
+- **Compra a Crédito:** Genera `Entrada a Inventario (a Costo Integral)` + `Cuenta por Pagar al Proveedor` con fecha de vencimiento (permitiendo abono inicial opcional si aplica).
+
+---
+
+## 11. Ventas y Devoluciones
+
+### 11.1 Modalidades de Venta (Soporte de Pago Mixto)
+- **Venta de Contado:** Genera `Salida de Inventario` + `Ingreso en Caja` (`EFECTIVO` o `TRANSFERENCIA`). Puede registrarse a nombre de un cliente específico o usando el cliente predefinido **`Cliente Mostrador`**.
+- **Venta a Crédito (pura o con Abono Inicial):**
+  - Requiere un cliente nominal (distinto de `Cliente Mostrador`) y valida su nivel de riesgo y cupo.
+  - Permite registrar un **Abono Inicial opcional** en el mismo formulario (`EFECTIVO` o `TRANSFERENCIA`).
+  - Genera `Salida de Inventario` + `Ingreso en Caja` (por el abono inicial, si es `> 0`) + `Cuenta por Cobrar` por el `Saldo Pendiente = Total Venta - Abono Inicial`, asignando `Fecha de Vencimiento` (calculada según los días de plazo del cliente o editable).
+
+### 11.2 Estructura y Captura Ágil desde Cuaderno
+- **Multi-ítem:** Encabezado (`Consecutivo FV-...`, `Fecha`, `Cliente`, `Vendedor Referencia` [texto libre/selector opcional para reflejar el vendedor del cuaderno], `Modalidad`, `Fecha Vencimiento`, `Total`, `Abono Inicial`, `Medio de Pago`, `Observaciones`) + `N` líneas (`Producto`, `Cantidad Bultos`, `Precio Unitario Pactado`, `Descuento`, `Subtotal`).
+- **Congelamiento del Costo de Ventas:** Cada línea de venta guarda el `costo_unitario_promedio_historico` vigente al instante de la venta para calcular con exactitud la utilidad histórica y procesar eventuales devoluciones.
+- **Política de Precios:** Precio libre negociado por operación; los descuentos comerciales por línea disminuyen directamente el valor de la venta (no generan movimientos ficticios en caja).
+
+### 11.3 Devoluciones de Venta (Parciales o Totales)
+Cuando un cliente devuelve bultos de una venta registrada:
+1. Se valida que la cantidad devuelta acumulada no supere la cantidad originalmente vendida en esa línea.
+2. Reingresan los bultos al inventario al **`costo_unitario_promedio_historico`** con el que salieron en esa venta, recalculando el promedio ponderado del producto.
+3. **Compensación financiera:**
+   - Si la venta tenía `Saldo Pendiente` a crédito, reduce primero la cuenta por cobrar de esa venta (y del cliente).
+   - Si excede el saldo pendiente o la venta fue de contado, registra un `Egreso de Caja` por reembolso (`EFECTIVO` o `TRANSFERENCIA`) en la **sesión de caja abierta actual**.
+
+---
+
+## 12. Clientes y Gestión de Cartera
+
+### 12.1 Datos del Cliente
+- `Nombre / Razón Social`, `Documento / NIT` (opcional), `Teléfono`, `Dirección / Ubicación`, `Nivel de Riesgo`, `Días de Plazo por Defecto` (ej. `8`, `15`, `30` días), `Cupo Máximo de Crédito` (opcional), `Saldo Actual por Cobrar`, `Es Cliente Mostrador` (booleano único del sistema), `Estado` (`Activo`/`Inactivo`), `Observaciones`.
+
+### 12.2 Reglas Operativas por Nivel de Riesgo
+| Nivel de Riesgo | Comportamiento del Sistema en Ventas |
+| :--- | :--- |
+| **`EXCELENTE` / `BUENO`** | Permite ventas de contado y crédito. Muestra aviso informativo si supera su `Cupo Máximo` o tiene facturas vencidas. |
+| **`REGULAR`** | Permite contado y crédito mostrando alerta destacada de saldo actual y facturas próximas a vencer o vencidas. |
+| **`RESTRINGIDO`** | Permite contado; si intenta comprar a crédito teniendo **cartera vencida** o superando su **cupo de crédito**, exige confirmación explícita con motivo registrado en auditoría. |
+| **`BLOQUEADO`** | **Bloquea totalmente ventas a crédito** (únicamente permite ventas `CONTADO` pagadas al 100%). |
+
+### 12.3 Imputación de Abonos (FIFO Automático o Selección de Factura)
+Al registrar un **Abono de Cliente** (`RC-...`):
+- Se indica `Monto Recibido`, `Medio de Pago` (`EFECTIVO` | `TRANSFERENCIA`), `Referencia` (opcional) y, si hubo rebaja al cobrar, un `Descuento por Pronto Pago` opcional (que disminuye la deuda como gasto/menor ingreso financiero sin fingir entrada de efectivo en caja).
+- **Aplicación a facturas:** Por defecto, el sistema distribuye el abono automáticamente por **antigüedad (`FIFO`)** desde la venta con saldo pendiente más antigua hacia la más reciente, permitiendo también al usuario elegir manualmente a qué factura(s) específica(s) imputar el pago. Esto mantiene actualizado el saldo individual de cada factura y habilita el cálculo exacto de **Cartera Vencida**.
+
+---
+
+## 13. Proveedores y Cuentas por Pagar
+
+### 13.1 Datos del Proveedor
+- `Nombre`, `Documento / NIT` (opcional), `Teléfono`, `Ubicación / Zona / Vereda`, `Saldo Actual por Pagar`, `Estado` (`Activo`/`Inactivo`), `Observaciones`.
+
+### 13.2 Operaciones y Pagos
+- Crear y actualizar proveedor, consultar estado de cuenta e historial de compras/pagos.
+- **Pagos parciales o totales (`CE-...`):** Registran `Monto Pagado`, `Medio de Pago` (`EFECTIVO` | `TRANSFERENCIA`), `Descuento por Pronto Pago Obtenido` (opcional, sin afectar efectivo) e imputan el pago a una compra específica o por **FIFO** automático sobre las compras a crédito abiertas.
+
+---
+
+## 14. Gestión de Caja y Medios de Pago
+
+### 14.1 Separación de Bolsas por Medio de Pago
+Todo movimiento monetario del sistema especifica obligatoriamente su `Medio de Pago`:
+- **`EFECTIVO`:** Dinero físico en gaveta/caja de la bodega.
+- **`TRANSFERENCIA`:** Pagos recibidos o enviados por medios digitales/bancarios (ej. Bancolombia, Nequi, Daviplata, llave/QR), registrando referencia/comprobante opcional.
+
+### 14.2 Apertura de Sesión de Caja
+- Cada jornada opera sobre una **`SesionCaja`** con `fecha_operativa` y estado `ABIERTA`.
+- La apertura toma automáticamente como saldo inicial el **`Saldo Real` declarado en el cierre inmediatamente anterior** (separado en `Saldo Inicial Efectivo` y `Saldo Inicial Transferencias`).
+- No puede abrirse una nueva sesión de caja mientras exista una sesión anterior en estado `ABIERTA` (lo cual permite terminar de transcribir el cuaderno del día, cerrar formalmente esa jornada y luego abrir la siguiente).
+
+### 14.3 Categorías de Ingresos de Caja
+- `Venta de Contado` / `Abono Inicial de Venta` *(automáticos desde Ventas)*
+- `Abono de Cartera Clientes` *(automático desde Cartera)*
+- `Desembolso de Préstamo Recibido` *(automático desde Préstamos)*
+- `Cobro / Devolución de Préstamo Concedido` *(automático desde Préstamos)*
+- `Ajuste por Sobrante de Caja` *(automático al cerrar con sobrante)*
+- `Otros Ingresos Operativos` *(manual)*
+
+### 14.4 Categorías de Egresos de Caja
+- **Asociados a Inventario/Cartera/Deuda:**
+  - `Compra de Contado` / `Pago a Proveedor`
+  - `Costo Capitalizable de Compra` (`Lavada`, `Flete`, `Descargue` vinculados a una compra — *no van a gasto operativo*)
+  - `Reembolso por Devolución de Venta`
+  - `Préstamo Concedido` (a propietario, empleado o tercero)
+  - `Pago de Préstamo Externo` (separado internamente en `Abono a Capital` + `Intereses / Gasto Financiero`)
+- **Gastos Operativos del Negocio (afectan Utilidad Operativa Neta):**
+  - `Cargue y Descargue Operativo` *(no vinculado a entrada de compra)*
+  - `Flete / Transporte Operativo` *(ej. entregas o acarreos no capitalizables)*
+  - `Costales y Empaques`
+  - `Salarios / Jornales`
+  - `Subsidio`
+  - `Servicios Públicos`
+  - `Cafetería y Alimentación`
+  - `Papelería y Aseo`
+  - `Propina`
+  - `Pasada / Peajes / Parqueadero`
+  - `Seguro`
+  - `Coomerca / Administración Plaza`
+  - `Gastos Bancarios / Comisiones`
+  - `Ajuste por Faltante de Caja` *(automático al cerrar con faltante)*
+  - `Otros Gastos Operativos`
+
+> **Nota:** Se elimina `"Descuento"` como categoría de movimiento físico de Caja. Todo descuento comercial o por pronto pago se refleja en la transacción de venta, compra o cartera correspondiente.
+
+---
+
+## 15. Gestión de Préstamos
+
+El módulo controla tanto **Cuentas por Cobrar por Préstamos** como **Obligaciones Financieras por Pagar**:
+
+### 15.1 Préstamos Concedidos (`POR_COBRAR`)
+- **Destinatarios:** `Propietario` (retiros retornables del dueño), `Empleados / Coteros` (anticipos o vales) y `Terceros`.
+- **Desembolso:** Genera un `Egreso de Caja` (`EFECTIVO` o `TRANSFERENCIA`) y aumenta el saldo por cobrar del préstamo.
+- **Abono / Devolución:** Genera un `Ingreso de Caja` y disminuye el saldo pendiente del préstamo (permitiendo registrar intereses a favor opcionales si aplica).
+
+### 15.2 Préstamos Externos Recibidos (`POR_PAGAR`)
+- **Acreedores:** `Bancos`, `Prestamistas`, `Socios`, `Terceros`.
+- **Creación / Desembolso:** Registra la obligación principal. Puede ingresar dinero a Caja (`EFECTIVO` o `TRANSFERENCIA`) o marcarse como desembolso directo externo (ej. crédito bancario usado directamente fuera de caja).
+- **Pago de Cuotas (Separación Capital vs. Intereses):** Cada pago especifica:
+  - `Abono a Capital`: Disminuye el `saldo_capital` de la deuda.
+  - `Intereses / Costos Financieros`: No disminuye el capital de la deuda; se contabiliza como **Gasto Financiero** para el cálculo de la Utilidad Operativa Neta.
+  - La suma (`Capital + Intereses`) genera el `Egreso de Caja` correspondiente.
+
+---
+
+## 16. Mermas y Ajustes de Inventario
+
+### 16.1 Motivos de Merma Permitidos
+- `Daño físico`, `Descomposición / Pudrición`, `Error Operativo`, `Ajuste Autorizado`, `Otros` (con observación obligatoria).
+
+### 16.2 Efecto en Inventario y Rentabilidad
+- Disminuye la cantidad de bultos disponibles del producto.
+- Se valora al **`Costo Promedio Ponderado` vigente** en el instante del registro (`Costo Total Merma = Bultos Merma × Costo Promedio Vigente`), manteniendo inalterado el costo unitario promedio de los bultos buenos restantes.
+- No mueve Caja ni genera venta; su valor monetario se acumula como **Costo de Mermas** restando en la **Utilidad Operativa Neta** del período.
+
+---
+
+## 17. Cierre Diario de Caja
+
+### 17.1 Conciliación Dual (`Efectivo` y `Transferencias`)
+Al cierre de la jornada se concilian por separado ambas bolsas (`Efectivo` en gaveta y `Transferencias`):
+
+```text
+Total Entradas (por medio) = Ventas Contado + Abonos Iniciales + Abonos Cartera
+                           + Préstamos Recibidos/Cobrados + Otros Ingresos
+
+Total Salidas (por medio)  = Compras Contado + Pagos Proveedor + Costos Capitalizables Pagados
+                           + Reembolsos Devolución + Gastos Operativos
+                           + Préstamos Concedidos + Pagos Préstamos (Capital + Intereses)
+
+Saldo Esperado (por medio) = Saldo Inicial + Total Entradas - Total Salidas
+Diferencia (por medio)     = Saldo Real Declarado - Saldo Esperado
 ```
-Costo Promedio
-=
-(Valor Inventario Existente + Valor Nueva Entrada)
-/
-(Cantidad Existente + Cantidad Nueva Entrada)
+
+### 17.2 Tratamiento de Diferencias y Bloqueo de Período
+1. Si `Diferencia ≠ 0`, el usuario debe ingresar una **observación explicativa obligatoria** y el sistema genera automáticamente un registro auditado de ajuste (`Ajuste por Sobrante` o `Ajuste por Faltante`) para que la siguiente apertura arranque exactamente con el **`Saldo Real Declarado`**.
+2. **Inmutabilidad post-cierre:** Una vez una `SesionCaja` cambia a estado **`CERRADA`**, queda **bloqueado** insertar, editar o eliminar movimientos dentro de esa sesión o fecha operativa cerrada. Cualquier anulación o devolución posterior deberá impactar en la sesión `ABIERTA` actual.
+
+---
+
+## 18. Método de Costeo y Cálculo de Rentabilidad
+
+### 18.1 Método Oficial de Valoración: Promedio Ponderado Móvil
+Cada entrada a inventario (Compra a Costo Integral, Entrada por Clasificación o Reingreso por Devolución de Venta) recalcula el costo unitario promedio del producto:
+
+```text
+Nuevo Costo Promedio = (Valor Inventario Existente + Valor Nueva Entrada)
+                       / (Cantidad Bultos Existente + Cantidad Bultos Nueva Entrada)
+```
+*(Si la existencia previa era `0.00`, el nuevo costo promedio es igual al costo unitario de la nueva entrada).*
+
+### 18.2 Niveles de Rentabilidad (`OBJ-05`)
+1. **Utilidad Bruta** *(calculable por venta, producto, cliente, vendedor de referencia y rango de fechas)*:
+   ```text
+   Ventas Netas   = Ventas Brutas - Descuentos en Línea - Devoluciones de Venta
+   Costo Ventas   = Σ (Bultos Netos Vendidos × Costo Promedio Histórico de Salida)
+   Utilidad Bruta = Ventas Netas - Costo de Ventas
+   Margen Bruto % = (Utilidad Bruta / Ventas Netas) × 100
+   ```
+2. **Utilidad Operativa Neta** *(calculable por rango de fechas / estado de resultados interno)*:
+   ```text
+   Utilidad Operativa Neta = Utilidad Bruta
+                           - Costo de Mermas (directas + remanentes sin principal)
+                           - Gastos Operativos (no capitalizables)
+                           - Gastos Financieros (intereses préstamos + descuentos pronto pago cedidos)
+                           + Ingresos Otros / Descuentos pronto pago obtenidos
+                           ± Ajustes por Diferencias de Caja
+   ```
+
+---
+
+## 19. Reportes y Exportación Contable (Puente con SIGO)
+
+Todos los reportes permiten filtrar por rango de fechas y cuentan con **exportación offline en 1 clic a CSV y Excel (`.xlsx`)** para facilitar la carga o conciliación en **SIGO**:
+
+- **Inventario:** Existencias actuales valorizadas (bultos, Kg informativos, costo promedio, valor total), Kardex detallado por producto, Historial de clasificaciones (rendimiento y merma), Reporte de mermas y ajustes.
+- **Ventas y Devoluciones:** Ventas por período, por cliente, por producto, por vendedor de referencia (cuaderno) y reporte de devoluciones.
+- **Cartera (Clientes):** Cartera general, **Cartera vencida y edades de mora** (`Al día`, `1-15`, `16-30`, `>30` días según `fecha_vencimiento`), Estado de cuenta por cliente e Historial de abonos.
+- **Proveedores y Compras:** Compras con desglose de Costo Integral (`Papa`, `Lavada`, `Flete`, `Descargue`), Saldos pendientes por pagar, Cuentas por pagar vencidas y Estado de cuenta por proveedor.
+- **Caja y Préstamos:** Flujo de caja detallado (`Efectivo` vs. `Transferencia`), Relación de gastos por categoría, Historial de cierres diarios y Estado de préstamos (por cobrar y por pagar con capital vs. intereses).
+- **Rentabilidad y Analítica:** Estado de Resultados Interno (`Utilidad Bruta` hasta `Utilidad Operativa Neta`), Rentabilidad por producto y cliente, Top clientes y Top productos.
+
+---
+
+## 20. Impresión y Documentos PDF
+
+- Todos los comprobantes se generan en el servidor de forma **100% offline** como archivos **PDF descargables e imprimibles únicamente en formato Media Carta / A4**.
+- Incluyen encabezado configurable del negocio y **numeración consecutiva legible** automática:
+
+| Código | Documento PDF | Contenido Mínimo |
+| :--- | :--- | :--- |
+| **`FV-######`** | **Comprobante de Venta** | Consecutivo, fecha, cliente, vendedor ref., tabla de productos (bultos, precio, descuento, subtotal), total, modalidad, abono inicial, saldo pendiente y fecha de vencimiento. |
+| **`CP-######`** | **Liquidación / Soporte de Compra** | Consecutivo, fecha, proveedor, productos comprados, precios, subtotal papa, costos adicionales registrados, modalidad y saldo por pagar al proveedor. |
+| **`RC-######`** | **Recibo de Abono de Cliente** | Consecutivo, fecha, cliente, medio de pago, valor recibido, descuento pronto pago (si aplica), facturas afectadas, saldo anterior y nuevo saldo pendiente. |
+| **`CE-######`** | **Comprobante de Pago a Proveedor** | Consecutivo, fecha, proveedor, medio de pago, valor pagado, compras afectadas, saldo anterior y saldo pendiente actual. |
+| **`DV-######`** | **Nota de Devolución de Venta** | Consecutivo, fecha, venta origen (`FV`), cliente, productos y bultos devueltos, valor acreditado a cartera o reembolsado en caja. |
+| **`CC-######`** | **Acta de Cierre Diario de Caja** | Consecutivo, fecha operativa, usuario, resumen de saldos iniciales, entradas, salidas, saldo esperado, saldo real y diferencia tanto para **Efectivo** como para **Transferencias**, y observaciones. |
+
+---
+
+## 21. Auditoría, Anulaciones y Reversiones
+
+### 21.1 Inmutabilidad Financiera
+Ninguna transacción financiera o de inventario (`Compra`, `Venta`, `Devolución`, `Abono`, `Pago`, `Clasificación`, `Merma`, `MovimientoCaja`, `Préstamo`, `CierreCaja`) podrá eliminarse físicamente (`DELETE` prohibido).
+
+### 21.2 Reglas de Anulación y Reversión Segura
+1. **Motivo obligatorio:** Toda anulación, ajuste o reversión exige texto justificativo.
+2. **Protección contra stock negativo:** Si se intenta anular una `Compra` o `Clasificación` cuyos bultos ya fueron vendidos o consumidos y cuya reversión dejaría algún producto con stock `< 0`, **el sistema bloqueará la anulación** indicando el faltante.
+3. **Recálculo de costo promedio:** Al anular una entrada válida cuyo stock aún existe, se restan las unidades y su valor de entrada original recalculando el costo promedio del stock remanente (si el stock queda en `0`, el costo promedio se conserva como última referencia).
+4. **Respeto a cajas cerradas:** Si se anula una operación monetaria cuya sesión de caja original ya está **`CERRADA`**, no se modifica el cierre histórico; el sistema genera automáticamente un **movimiento compensatorio de reversión** dentro de la `SesionCaja` actualmente **`ABIERTA`**.
+
+### 21.3 Registro de Auditoría
+Toda acción crítica almacena: `Fecha y Hora exacta (America/Bogota)`, `Usuario`, `Entidad`, `ID Registro`, `Acción`, `Valor Anterior (JSON)`, `Valor Nuevo (JSON)`, `Motivo` e `IP local`.
+
+---
+
+## 22. Requisitos No Funcionales (RNF)
+
+- **RNF-01 Operación 100% Offline:** Cero dependencias de Internet o CDNs externos.
+- **RNF-02 Seguridad:** Inicio de sesión obligatorio con JWT, contraseñas almacenadas con **hash irreversible (`argon2` o `bcrypt`)**, bloqueo básico ante intentos fallidos repetidos y validación activa del estado del usuario.
+- **RNF-03 Zona Horaria Consistente:** Base de datos PostgreSQL y contenedor Backend configurados explícitamente en **`TZ=America/Bogota` (`UTC-5`)** para garantizar cortes diarios exactos sin desfase de medianoche UTC.
+- **RNF-04 Rendimiento y Concurrencia:** Operaciones transaccionales habituales en `< 1 segundo` en LAN, ejecutadas dentro de transacciones ACID con control de bloqueo a nivel de fila.
+- **RNF-05 Estrategia de Respaldo y Recuperación (Regla Local + Externa):**
+  - **Automático diario:** Tarea programada local que ejecuta `pg_dump` comprimido con rotación de copias hacia un directorio montado configurable (idealmente unidad USB externa, segundo disco o carpeta sincronizada cuando haya red).
+  - **Manual desde UI:** Botón en el módulo de Configuración para **descargar inmediatamente** un respaldo completo al equipo desde donde se navega y guía/script documentado de restauración rápida ante fallo del PC principal.
+- **RNF-06 Diseño Responsive y Productividad:** Optimizado para digitación rápida en PC de escritorio y visualización fluida en tablets y celulares.
+
+---
+
+## 23. Modelo Conceptual (24 Entidades)
+
+### A. Configuración, Seguridad y Auditoría (3)
+1. **`Configuracion`:** Datos del negocio (encabezado PDF), prefijos y consecutivos (`FV`, `CP`, `RC`, `CE`, `DV`, `CC`), parámetros de respaldo.
+2. **`Usuario`:** `id`, `username`, `password_hash`, `nombre`, `rol` (`ADMINISTRADOR`), `activo`, `ultimo_acceso`.
+3. **`Auditoria`:** `id`, `fecha_hora`, `usuario_id`, `entidad`, `entidad_id`, `accion`, `valor_anterior`, `valor_nuevo`, `motivo`, `ip_origen`.
+
+### B. Catálogos Maestros (3)
+4. **`Producto`:** `id`, `nombre`, `variedad`, `tipo` (`SUCIA` | `CLASIFICADA` | `SUBPRODUCTO`), `peso_bulto_kg`, `costo_referencia`, `stock_bultos`, `costo_promedio`, `activo`, `observaciones`.
+5. **`Cliente`:** `id`, `nombre`, `documento`, `telefono`, `direccion`, `es_mostrador`, `nivel_riesgo`, `dias_plazo_defecto`, `cupo_credito`, `saldo_por_cobrar`, `activo`, `observaciones`.
+6. **`Proveedor`:** `id`, `nombre`, `documento`, `telefono`, `ubicacion`, `saldo_por_pagar`, `activo`, `observaciones`.
+
+### C. Compras y Proveedores (4)
+7. **`Compra`:** Encabezado multi-ítem con costos adicionales (`costo_lavada`, `costo_flete`, `costo_descargue`), modalidad, vencimiento, totales y saldo pendiente al proveedor.
+8. **`DetalleCompra`:** Producto, cantidad en bultos, precio unitario papa, descuento, costo adicional prorrateado y costo unitario integral resultante.
+9. **`PagoProveedor`:** Consecutivo `CE`, fecha, proveedor, monto pagado, descuento pronto pago, medio de pago y referencia.
+10. **`AplicacionPagoProveedor`:** Relación de montos aplicados por compra (`FIFO` o manual).
+
+### D. Ventas, Devoluciones y Cartera (6)
+11. **`Venta`:** Consecutivo `FV`, fecha, cliente, `vendedor_referencia`, modalidad, vencimiento, totales, `abono_inicial`, `saldo_pendiente` y estado.
+12. **`DetalleVenta`:** Producto, cantidad en bultos, cantidad devuelta acumulada, precio pactado, descuento, subtotal y `costo_unitario_promedio_historico`.
+13. **`DevolucionVenta`:** Consecutivo `DV`, fecha, venta origen, total devuelto, monto aplicado a cartera y monto reembolsado en caja.
+14. **`DetalleDevolucionVenta`:** Línea de venta afectada, cantidad de bultos reingresados y costo histórico restaurado.
+15. **`AbonoCliente`:** Consecutivo `RC`, fecha, cliente, monto recibido, descuento pronto pago, medio de pago y referencia.
+16. **`AplicacionAbonoCliente`:** Relación de montos aplicados por factura de venta (`FIFO` o manual).
+
+### E. Inventario y Transformación (4)
+17. **`ClasificacionInventario`:** Encabezado con producto origen, cantidad origen, costo total origen y pérdida en bultos.
+18. **`DetalleClasificacion`:** Producto destino, indicador `es_principal`, cantidad generada y costo unitario resultante.
+19. **`Merma`:** Producto, cantidad en bultos, costo promedio histórico, costo total de merma y motivo.
+20. **`MovimientoInventario`:** Kardex inmutable de cada entrada/salida con saldo en bultos y costo promedio resultante.
+
+### F. Caja y Préstamos (4)
+21. **`SesionCaja`:** Jornada (`fecha_operativa`, estado `ABIERTA`/`CERRADA`, consecutivo `CC` al cerrar) con saldos iniciales, esperados, reales y diferencias para `EFECTIVO` y `TRANSFERENCIA`.
+22. **`MovimientoCaja`:** Tabla unificada (`INGRESO` | `EGRESO`), `naturaleza` (operativo, capitalizable de compra, cartera, préstamo, ajuste, reversión), categoría, `medio_pago`, monto y vínculo polimórfico al documento origen.
+23. **`Prestamo`:** Tipo (`POR_COBRAR` | `POR_PAGAR`), categoría de tercero, nombre del tercero, monto principal, `saldo_capital` y estado.
+24. **`MovimientoPrestamo`:** Historial de desembolsos y pagos separando `abono_capital` y `monto_intereses`, vinculado a `MovimientoCaja` cuando mueve fondos.
+
+---
+
+## 24. Arquitectura Aprobada y Decisiones (ADRs)
+
+### Estilo Arquitectónico: Monolito Modular con Punto de Entrada Único
+```text
+[ Navegador PC / Tablet / Móvil en LAN ]
+                   │  (HTTP puerto único vía Nginx)
+                   ▼
+     [ Contenedor Nginx Reverse Proxy ]
+        ├── /          ──► SPA Estática (React 18 + Vite + TailwindCSS)
+        └── /api/*     ──► API Monolito Modular (Node.js + TypeScript + Fastify)
+                                      │
+                                      ▼
+                    [ PostgreSQL 16 (Volumen Persistente + Backups) ]
 ```
 
-Donde **Valor Nueva Entrada** = Costo Unitario de Entrada (papa lavada) × Cantidad de bultos ingresados.
-
-## Aplicaciones
-- Valoración de inventario.
-
-- Costo de Ventas.
-
-- Utilidad bruta.
-
-- Rentabilidad por producto, cliente y período.
-
-- Reportes financieros.
-
-# 19. Reportes
-## Inventario
-- Existencias actuales.
-
-- Kardex.
-
-- Movimientos.
-
-- Clasificaciones.
-
-- Mermas.
-
-- Ajustes.
-
-## Ventas
-- Por fecha.
-
-- Por cliente.
-
-- Por producto.
-
-- Por vendedor.
-
-## Clientes
-- Estado de cuenta.
-
-- Cartera vencida.
-
-- Cartera general.
-
-- Historial de pagos.
-
-## Proveedores
-- Estado de cuenta.
-
-- Historial de pagos.
-
-- Saldos pendientes.
-
-## Caja
-- Flujo de caja.
-
-- Ingresos.
-
-- Egresos.
-
-- Cierre diario.
-
-## Utilidad
-- Utilidad por período.
-
-- Utilidad por producto.
-
-- Utilidad por cliente.
-
-## Analítica
-- Top clientes.
-
-- Top productos.
-
-- Ranking de ventas.
-
-# 20. Impresión y PDFs
-Todos los documentos se generarán como PDF descargable.
-
-## Comprobante de Venta
-Contenido mínimo:
-
-| 1     `Número`2     `Fecha`3     `Cliente`4     `Productos`5     `Cantidades`6     `Precios`7     `Total`8     `Forma de Pago` |
-| --- |
-## Recibo de Abono
-Contenido mínimo:
-
-| 1     `Número`2     `Fecha`3     `Cliente`4     `Valor Abonado`5     `Saldo Anterior`6     `Saldo Actual` |
-| --- |
-## Comprobante de Pago a Proveedor
-Contenido mínimo:
-
-| 1     `Número`2     `Fecha`3     `Proveedor`4     `Valor Pagado`5     `Saldo Pendiente` |
-| --- |
-# 21. Auditoría
-## Regla General
-Los movimientos financieros no podrán eliminarse físicamente.
-
-## Acciones Permitidas
-
-
-| 1     `Anular`2     `Corregir`3     `Revertir`4      |
-| --- |
-## Registro Obligatorio
-Toda modificación almacenará:
-
-| 1     `Usuario`2     `Fecha`3     `Hora`4     `Acción`5     `Valor Anterior`6     `Valor Nuevo`7     `Motivo` |
-| --- |
-# 22. Requisitos No Funcionales
-## RNF-01 Operación Offline
-El sistema debe funcionar completamente sin conexión a Internet.
-
-## RNF-02 Seguridad
-- Inicio de sesión obligatorio.
-
-- Roles y permisos.
-
-- Contraseñas cifradas.
-
-## RNF-03 Rendimiento
-Transacciones comunes inferiores a 2 segundos.
-
-## RNF-04 Respaldo
-- Copias manuales.
-
-- Copias automáticas.
-
-- Recuperación ante fallos.
-
-## RNF-05 Trazabilidad
-Todos los movimientos deben ser auditables.
-
-## RNF-06 Responsive
-Compatible con:
-
-- Escritorio.
-
-- Tablet.
-
-- Smartphone.
-
-# 23. Modelo Conceptual
-
-
-| 1     `Usuario`2     `├── id`3     `├── nombre`4     `├── rol`5     `└── estado`6     7     `Producto`8     `├── id`9     `├── nombre`10     `├── peso_bulto`11     `└── activo`12     13     `Cliente`14     `├── id`15     `├── nombre`16     `├── telefono`17     `├── nivel_riesgo`18     `└── saldo_actual`19     20     `Proveedor`21     `├── id`22     `├── nombre`23     `├── telefono`24     `└── saldo_actual`25     26     `Compra`27     `DetalleCompra`28     29     `Venta`30     `DetalleVenta`31     32     `AbonoCliente`33     34     `PagoProveedor`35     36     `Prestamo`37     38     `MovimientoInventario`39     40     `ClasificacionInventario`41     42     `Merma`43     44     `MovimientoCaja`45     46     `IngresoCaja`47     48     `EgresoCaja`49     50     `CierreCaja`51     52     `Auditoria` |
-| --- |
-# 24. Arquitectura Aprobada
-## Estilo Arquitectónico
-
-
-| 1     `Monolito Modular` |
-| --- |
-## Componentes
-
-
-| 1     `Frontend Web Responsive`2     `            │`3     `            ▼`4     `API Monolítica`5     `            │`6     `            ▼`7     `Base de Datos Relacional` |
-| --- |
-## Módulos
-
-
-| 1     `Autenticación`2     `Inventario`3     `Ventas`4     `Clientes`5     `Proveedores`6     `Caja`7     `Préstamos`8     `Reportes`9     `Auditoría`10     `Configuración` |
-| --- |
-# ADR-001
-## Arquitectura Monolítica Modular
-Estado: Aceptado
-### Contexto
-- Un punto de venta.
-
-- Una bodega.
-
-- Baja concurrencia.
-
-- Operación local.
-### Decisión
-Implementar monolito modular.
-### Revisar Cuando
-- Existan múltiples sedes.
-
-- Más de 10 usuarios concurrentes.
-
-- Integración futura con SIGO.
-
-# ADR-002
-## Operación Local On-Premises (LAN Offline)
-Estado: Aceptado
-### Decisión
-La aplicación operará en red local privada (LAN) dentro de la bodega/punto de venta. No requiere acceso a Internet para ninguna de sus funciones operativas, contables ni de reportes.
-
-# ADR-003
-## Costeo por Promedio Ponderado
-Estado: Aceptado
-### Decisión
-Utilizar costo promedio ponderado para utilidad e inventario.
-
-# ADR-004
-## Inventario Basado en Bultos
-Estado: Aceptado
-### Decisión
-Toda la operación utilizará bultos como unidad principal.
-### Regla
-
-
-| 1     `1 Bulto = 50 Kg` |
-| --- |
-Los kilogramos tendrán carácter informativo únicamente.
-
-# ADR-005
-## Sin Gestión de Lotes en Ventas
-Estado: Aceptado
-### Decisión
-Mantener existencias acumuladas por producto para efectos de venta y kardex general.
-
-# ADR-006
-## Stack Tecnológico Dockerizado
-Estado: Aceptado
-### Decisión
-Implementar el sistema mediante contenedores Docker orquestados con **Docker Compose**:
-- **Backend:** Node.js (TypeScript) con Fastify / Express (Monolito modular).
-- **Frontend:** React + Vite + TailwindCSS (Web Responsive para PC, Tablet y Móvil).
-- **Base de Datos:** PostgreSQL 16 con volumen persistente local.
-- **ORM:** Prisma / Drizzle ORM con migraciones automáticas.
-- **PDFs:** Generación nativa en servidor (PDFKit) sin internet.
-
-# Criterios Globales de Aceptación
-✅ Registrar compras de contado y crédito.
-
-✅ Registrar ventas de contado y crédito.
-
-✅ Registrar ventas fraccionadas de bultos.
-
-✅ Registrar pagos a proveedores.
-
-✅ Registrar abonos de clientes.
-
-✅ Gestionar cartera.
-
-✅ Gestionar cuentas por pagar.
-
-✅ Gestionar préstamos.
-
-✅ Registrar ingresos y egresos.
-
-✅ Registrar clasificación con pérdidas.
-
-✅ Generar comprobantes PDF.
-
-✅ Generar cierre diario.
-
-✅ Calcular utilidad por promedio ponderado.
-
-✅ Impedir inventario negativo.
-
-✅ Mantener auditoría completa.
-
-✅ Funcionar sin Internet.
-
-# Backlog Inicial (MVP)
-## Fase 1
-- Usuarios.
-
-- Roles.
-
-- Productos.
-
-- Clientes.
-
-- Proveedores.
-## Fase 2
-- Compras.
-
-- Inventario.
-
-- Clasificación.
-
-- Mermas.
-## Fase 3
-- Ventas contado.
-
-- Ventas crédito.
-
-- Abonos.
-## Fase 4
-- Caja.
-
-- Gastos.
-
-- Préstamos.
-
-- Cierre diario.
-## Fase 5
-- Reportes.
-
-- PDFs.
-
-- Auditoría.
-
-# Estado Final
-**PapApp Spec.md v1.1 aprobado para pasar a diseño técnico detallado (modelo relacional, casos de uso formales, APIs, UX/UI y ADRs de tecnología).**
-
-| 1      |
-| --- |
-
+**Módulos del Backend:** `Auth & Usuarios`, `Configuración & Backups`, `Catálogos`, `Inventario & Clasificación`, `Compras & Proveedores`, `Ventas, Devoluciones & Cartera`, `Caja & Préstamos`, `Reportes, PDFs & Exportación`, `Auditoría Transversal`.
+
+---
+
+### ADR-001: Arquitectura Monolítica Modular
+- **Estado:** Aceptado.
+- **Decisión:** Implementar un monolito modular desplegado localmente.
+- **Revisar cuando:** Existan múltiples sedes/bodegas, más de 10 usuarios concurrentes o integración directa en nube con terceros.
+
+### ADR-002: Operación Local On-Premises con Proxy Único (LAN Offline)
+- **Estado:** Aceptado.
+- **Decisión:** Operar 100% en red local sin Internet. **Nginx** actuará como servidor web del frontend y *reverse proxy* hacia `/api` en un único puerto local, evitando errores de CORS y facilitando el acceso desde tablets/celulares mediante la IP fija local (reserva DHCP en router) del PC anfitrión.
+
+### ADR-003: Costeo Integral + Promedio Ponderado Móvil sin Doble Conteo
+- **Estado:** Aceptado.
+- **Decisión:** Valorar el inventario por Promedio Ponderado Móvil alimentado por el Costo Integral de Compra (`Papa + Lavada + Flete + Descargue` prorrateado por bultos), marcando el pago en caja de dichos costos adicionales como `COSTO_CAPITALIZABLE_COMPRA` para no restarlos nuevamente como gasto operativo.
+
+### ADR-004: Inventario Basado en Bultos con Precisión `DECIMAL`
+- **Estado:** Aceptado.
+- **Decisión:** Toda la operación almacena existencias en bultos (`DECIMAL(12,2)`) y dinero en pesos (`DECIMAL(14,2)`). Los kilogramos son informativos según el `peso_bulto_kg` de cada producto (`50 Kg` por defecto).
+
+### ADR-005: Inventario Acumulado sin Lotes y Absorción de Merma en Clasificación
+- **Estado:** Aceptado.
+- **Decisión:** No manejar lotes por venta; en clasificación, los subproductos toman un costo de referencia editable y el producto principal absorbe el costo restante y la merma física conservando el valor contable total.
+
+### ADR-006: Stack Tecnológico Cerrado y Dockerizado
+- **Estado:** Aceptado.
+- **Decisión:** Orquestar con **Docker Compose** (con `TZ=America/Bogota` en todos los servicios):
+  - **Backend:** Node.js LTS + TypeScript + **Fastify** + validación de esquemas (Zod / TypeBox).
+  - **ORM y Base de Datos:** **Prisma ORM** + **PostgreSQL 16** con migraciones versionadas.
+  - **Frontend:** **React 18** + TypeScript + **Vite** + **TailwindCSS** (servido en producción con **Nginx**).
+  - **Documentos y Exportación Offline:** **PDFKit** (formato exclusivo Media Carta / A4) + generación local de CSV y `.xlsx`.
+  - **Seguridad:** JWT + Hash `argon2` / `bcrypt`.
+
+### ADR-007: Rol Único Operativo (`ADMINISTRADOR`) y Captura desde Cuaderno
+- **Estado:** Aceptado.
+- **Contexto:** En la operación actual el vendedor anota las ventas en cuaderno y una sola persona (auxiliar) digitaliza toda la operación en el sistema.
+- **Decisión:** Unificar permisos en un único rol operativo completo (`ADMINISTRADOR`) manteniendo usuarios individuales para auditoría y priorizando una UX ágil de digitación y cierre por sesión de caja.
+- **Revisar cuando:** Los vendedores pasen a registrar ventas directamente desde piso de bodega y se requiera restringir vistas financieras o cierres por rol.
+
+---
+
+## 25. Criterios Globales de Aceptación
+
+- ✅ Operar 100% sin conexión a Internet en red local (LAN) con zona horaria `America/Bogota`.
+- ✅ Gestionar productos tipo `SUCIA`, `CLASIFICADA` y `SUBPRODUCTO` en bultos fraccionados (`DECIMAL`).
+- ✅ Registrar compras de contado y crédito prorrateando `Lavada`, `Flete` y `Descargue` sin doble cobro en gastos de caja.
+- ✅ Registrar clasificaciones garantizando balance físico de bultos y conservación contable de costos con absorción de merma en el producto principal.
+- ✅ Registrar ágilmente ventas de contado, crédito y mixtas (con abono inicial), validando riesgo/cupo del cliente e impidiendo inventario negativo.
+- ✅ Procesar devoluciones parciales y totales de ventas restaurando costo histórico y ajustando cartera o caja.
+- ✅ Aplicar abonos de clientes y pagos a proveedores por **FIFO automático** o selección manual de factura, controlando cartera vencida.
+- ✅ Separar **Efectivo** y **Transferencias** en toda operación monetaria y en el arqueo/cierre diario de caja, bloqueando jornadas cerradas.
+- ✅ Gestionar préstamos por cobrar (propietario, empleados, terceros) y por pagar (bancos, socios, terceros) separando capital e intereses.
+- ✅ Calcular **Utilidad Bruta** y **Utilidad Operativa Neta** reales.
+- ✅ Emitir los 6 comprobantes **PDF en tamaño Media Carta / A4** con numeración consecutiva legible y exportar reportes a **CSV / Excel (`.xlsx`)** para **SIGO**.
+- ✅ Mantener auditoría inmutable completa y respaldos automáticos/manuales descargables.
+
+---
+
+## 26. Backlog de Implementación (MVP por Fases)
+
+### Fase 1: Fundamentos, Seguridad, Catálogos y Auditoría Transversal
+- Configuración de Docker Compose, Nginx proxy único, PostgreSQL 16 (`TZ=America/Bogota`), Prisma y esquema completo de 24 entidades.
+- Autenticación JWT, gestión de usuarios nominativos (rol `ADMINISTRADOR`), validación de usuario activo y configuración general del negocio + consecutivos.
+- Servicio/middleware transversal de **Auditoría inmutable**.
+- CRUD de **Productos**, **Clientes** (incluyendo semilla de `Cliente Mostrador` y reglas de riesgo/plazo/cupo) y **Proveedores**.
+- Módulo de **Respaldos (Backups)** automáticos locales/externos y descarga manual desde interfaz.
+
+### Fase 2: Motor Base de Caja, Compras e Inventario
+- Apertura y gestión base de **Sesiones de Caja** (`ABIERTA`) y registro unificado de `MovimientoCaja` (`EFECTIVO` y `TRANSFERENCIA`).
+- Registro de **Compras** (contado y crédito) multi-ítem con prorrateo de **Costo Integral** (`Lavada`, `Flete`, `Descargue`) y pagos capitalizables separados.
+- Motor transaccional de **Kardex**, **Promedio Ponderado Móvil** y bloqueo estricto contra inventario negativo.
+- **Clasificación de Inventario** (balance de masa + valoración de subproductos y absorción de merma) y registro de **Mermas / Ajustes**.
+
+### Fase 3: Ventas Ágiles, Devoluciones, Cartera y Proveedores
+- Interfaz de digitación rápida de **Ventas** multi-ítem (contado, crédito y mixtas con abono inicial) y validaciones por Nivel de Riesgo.
+- **Devoluciones de Venta** parciales y totales.
+- **Abonos de Clientes** y **Pagos a Proveedores** con imputación **FIFO automática** o por factura y soporte de descuentos por pronto pago.
+- Flujos de **Anulación y Reversión segura** (validando stock disponible y generando contrapartida en caja abierta cuando el día origen esté cerrado).
+
+### Fase 4: Gastos Operativos, Préstamos y Cierre Diario de Caja
+- Registro manual de ingresos y **Gastos Operativos** categorizados.
+- Módulo completo de **Préstamos** (`POR_COBRAR` y `POR_PAGAR`) con separación de capital e intereses.
+- **Cierre Diario de Caja** con arqueo dual (`Efectivo` vs. `Transferencia`), generación automática de ajustes por diferencia e inmutabilidad de jornadas cerradas.
+
+### Fase 5: Reportes, Rentabilidad, PDFs (Media Carta/A4) y Exportación SIGO
+- Reportes operativos y financieros completos: Inventario valorizado, Kardex, Cartera vencida por edades, Estado de cuenta de clientes/proveedores, Flujo de caja y **Estado de Resultados Interno (`Utilidad Bruta` y `Utilidad Operativa Neta`)**.
+- Generación offline en servidor (PDFKit) de los **6 comprobantes PDF en formato Media Carta / A4**.
+- Exportación offline a **CSV y Excel (`.xlsx`)** en todos los reportes.

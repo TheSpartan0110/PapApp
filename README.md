@@ -1,87 +1,49 @@
 # PapApp 🥔
 
-> Sistema web interno de gestión comercial, inventario, cartera, proveedores, caja y reportes para empresa comercializadora de papa. Diseñado para operar **100% Offline en red local (LAN)**.
+> Sistema web interno de gestión comercial, inventario, clasificación, cartera, proveedores, préstamos, caja y reportes para empresa comercializadora de bultos de papa. Diseñado para operar **100% Offline en red local (LAN)**.
 
 ---
 
-## 🚀 Arquitectura y Tecnologías (ADR-006)
+## 📌 Estado Actual del Proyecto
 
-- **Backend:** Node.js (TypeScript) + Fastify (Monolito Modular)
-- **Base de Datos:** PostgreSQL 16 con Prisma ORM (Modo relacional con 14 entidades)
-- **Frontend:** React 18 + Vite + TailwindCSS (Mobile-first, optimizado para PC, Tablet y Móvil)
-- **Despliegue:** Docker Compose con volúmenes persistentes y reinicio automático
+- **Fase actual:** Especificación funcional y técnica aprobada (**[spec.md v1.3](spec.md)**) — *Pre-implementación*.
+- **Propósito operativo:** Centralizar la operación diaria interna (transcripción ágil del cuaderno de ventas, control exacto de inventario en bultos, cuentas por cobrar/pagar, arqueo de efectivo vs. transferencias y rentabilidad real) y facilitar el puente contable hacia **SIGO** mediante reportes conciliados y exportación a **CSV / Excel (`.xlsx`)**.
 
 ---
 
-## 📦 Estructura del Proyecto
+## 🏛️ Arquitectura y Stack Aprobado (`ADR-001` a `ADR-007`)
 
-```
-TheSpartan0110_PapApp/
-├── docker-compose.yml       # Orquestación de PostgreSQL, Backend y Frontend
-├── .env.example             # Plantilla de variables de entorno
-├── spec.md                  # Especificación funcional y técnica v1.2
-├── backend/                 # API Fastify + Prisma + JWT Auth
-│   ├── prisma/
-│   │   ├── schema.prisma    # Modelado relacional completo
-│   │   └── seed.ts          # Datos iniciales (roles, productos, clientes, prov)
-│   └── src/
-│       ├── routes/          # Rutas de Fase 1 (Auth, Usuarios, Productos, Clientes, Prov)
-│       ├── plugins/         # Middleware de JWT y Role guards
-│       └── server.ts        # Punto de entrada Fastify
-└── frontend/                # Interfaz React Vite
-    ├── src/
-    │   ├── api/client.ts    # Cliente HTTP tipado con token storage
-    │   ├── App.tsx          # Dashboard operativo y simulador de clasificación
-    │   └── index.css        # Estilos base y tokens visuales
-    └── nginx.conf           # Configuración para contenedor Nginx
-```
-
----
-
-## 🛠️ Puesta en Marcha
-
-### Opción 1: Con Docker Compose (Recomendada para producción / LAN)
-
-1. Iniciar Docker Desktop en Windows.
-2. Ejecutar:
-   ```bash
-   docker compose up -d --build
-   ```
-3. Abrir en el navegador:
-   - **Frontend:** `http://localhost:3000` (o `http://<IP_LOCAL>:3000` desde tablets/celulares en la misma red Wi-Fi).
-   - **API Backend:** `http://localhost:4000/health`
-
-### Opción 2: Desarrollo Local Directo (npm)
-
-1. **Configurar base de datos** en `.env` (o usar contenedor PostgreSQL).
-2. **Backend:**
-   ```bash
-   cd backend
-   npm install
-   npx prisma generate
-   npm run dev
-   ```
-3. **Frontend:**
-   ```bash
-   cd frontend
-   npm install
-   npm run dev
-   ```
-
----
-
-## 👥 Usuarios de Prueba Iniciales (Seed)
-
-| Usuario | Contraseña | Rol | Permisos |
-| :--- | :--- | :--- | :--- |
-| `admin` | `admin123` | `ADMINISTRADOR` | Acceso total, configuración, gestión de usuarios y catálogo |
-| `auxiliar` | `auxiliar123` | `AUXILIAR_CONTABLE` | Compras, proveedores, caja, gastos y cartera |
-| `vendedor` | `vendedor123` | `OPERADOR_VENTAS` | Registro de ventas contado/crédito y consulta de clientes |
+- **Estilo:** Monolito Modular orquestado con **Docker Compose** (`TZ=America/Bogota`).
+- **Punto de Entrada LAN:** **Nginx** como servidor de la SPA y *reverse proxy* (`/api`) en un único puerto local para PC, tablets y celulares en la red Wi-Fi de la bodega.
+- **Backend:** Node.js LTS + TypeScript + **Fastify**.
+- **Base de Datos y ORM:** **PostgreSQL 16** + **Prisma ORM** (modelo relacional de **24 entidades** con precisión exacta `DECIMAL`, sin `Float`).
+- **Frontend:** **React 18** + TypeScript + **Vite** + **TailwindCSS** (optimizado para captura rápida por teclado en PC y consulta *responsive* en móvil/tablet).
+- **Documentos y Exportación (100% Offline):** **PDFKit** en servidor (formato exclusivo **Media Carta / A4** con consecutivos legibles) + exportación local a **CSV / `.xlsx`**.
+- **Seguridad y Respaldos:** Autenticación JWT con cuentas nominativas (rol operativo único `ADMINISTRADOR` en `v1.x`), hash `argon2`/`bcrypt`, inmutabilidad contable y copias de seguridad `pg_dump` automáticas (hacia ruta/unidad externa) + descarga manual desde interfaz.
 
 ---
 
 ## 📄 Reglas Clave del Negocio
 
-1. **Unidad Operativa en Bultos:** El inventario se controla en bultos fraccionados (ej. `0.25`, `1.50` bultos). El peso estándar de 50 Kg/bulto es solo para cálculo informativo de kilogramos.
-2. **Absorción de Merma en Clasificación:** En el proceso de selección y clasificación (Sección 9), la merma o pérdida es absorbida por el producto principal (*Capira Primera*), protegiendo la rentabilidad bruta.
-3. **Control de Caja y Auditoría:** Los movimientos financieros son inmutables; cualquier modificación de valores requiere supervisión de administración.
+1. **Unidad Oficial en Bultos:** Todo el inventario opera en bultos enteros o fraccionados (`0.25`, `0.50`, `1.50`, etc.) impidiendo saldos negativos. El peso por bulto (`50 Kg` por defecto por producto) se usa solo para conversión informativa a kilogramos.
+2. **Costo Integral sin Doble Contabilización:** El costo de entrada al inventario prorratea por bultos `Papa + Lavada + Flete + Descargue` para alimentar el **Promedio Ponderado Móvil**. Cuando `Lavada`, `Flete` o `Descargue` se pagan desde Caja, se marcan como *Costo Capitalizable de Compra* para no restarlos por duplicado como gasto operativo.
+3. **Clasificación con Conservación Contable:** Se soporta ingresar papa tipo `SUCIA` o `CLASIFICADA`. Al clasificar, los subproductos ingresan a un costo unitario de referencia editable y el **producto principal** absorbe exactamente el costo remanente y la merma física.
+4. **Arqueo Dual (`Efectivo` vs. `Transferencias`) y Ventas Mixtas:** Cada cobro o pago distingue entre efectivo físico y transferencia digital, permitiendo ventas a crédito con abono inicial, devoluciones parciales/totales e imputación de abonos por **FIFO automático** o factura específica.
+5. **Rentabilidad en Dos Niveles:** Cálculo separado de **Utilidad Bruta** (por producto, cliente, vendedor de referencia y período) y **Utilidad Operativa Neta** (descontando mermas, gastos operativos no capitalizables y costos financieros).
+6. **Inmutabilidad y Trazabilidad:** Prohibición de borrado físico de movimientos, bloqueo de sesiones de caja cerradas y reversión compensatoria en la sesión abierta actual cuando se anulan operaciones de días anteriores.
+
+---
+
+## 🗺️ Hoja de Ruta de Implementación (MVP)
+
+1. **Fase 1 — Base, Seguridad, Catálogos y Auditoría:** Infraestructura Docker + Nginx + PostgreSQL/Prisma (24 entidades), Auth JWT, Auditoría transversal, Configuración/Consecutivos, Catálogos (`Producto`, `Cliente`, `Proveedor`) y módulo de Backups.
+2. **Fase 2 — Caja Base, Compras e Inventario:** Sesiones de Caja (`Efectivo`/`Transferencia`), Compras con Costo Integral, Kardex con Promedio Ponderado, Clasificación y Mermas.
+3. **Fase 3 — Ventas Ágiles, Devoluciones y Cartera/Proveedores:** Captura rápida de Ventas (contado, crédito, mixtas), control de riesgo/cupo, Devoluciones parciales/totales, Abonos/Pagos (`FIFO` o manual) y Anulaciones seguras.
+4. **Fase 4 — Gastos, Préstamos y Cierre Diario:** Gastos operativos, Préstamos por cobrar y por pagar (separando capital e intereses) y Cierre Diario de Caja con conciliación dual y bloqueo de jornada.
+5. **Fase 5 — Reportes, PDFs y Exportación SIGO:** Reportes operativos y Estado de Resultados Interno, 6 comprobantes PDF en **Media Carta / A4** y exportación a **CSV / Excel (`.xlsx`)**.
+
+---
+
+## 📚 Documentación
+
+- Especificación completa: **[spec.md](spec.md)**
