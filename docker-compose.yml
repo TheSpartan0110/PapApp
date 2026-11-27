@@ -1,0 +1,69 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: papapp_db
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-America/Bogota}
+      PGTZ: ${TZ:-America/Bogota}
+      POSTGRES_USER: ${POSTGRES_USER:-papapp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-papapp_local_seguro_2026}
+      POSTGRES_DB: ${POSTGRES_DB:-papapp_db}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - papapp_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-papapp} -d ${POSTGRES_DB:-papapp_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: papapp_backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-America/Bogota}
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-papapp}:${POSTGRES_PASSWORD:-papapp_local_seguro_2026}@db:5432/${POSTGRES_DB:-papapp_db}?schema=public
+      PGHOST: db
+      PGPORT: 5432
+      PGUSER: ${POSTGRES_USER:-papapp}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-papapp_local_seguro_2026}
+      PGDATABASE: ${POSTGRES_DB:-papapp_db}
+      JWT_SECRET: ${JWT_SECRET:-cambiar_este_secreto_largo_y_aleatorio_en_produccion_papapp_2026}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-12h}
+      BACKUP_DIR: /backups
+      BACKUP_CRON: ${BACKUP_CRON:-0 20 * * *}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      SEED_NEGOCIO_NOMBRE: ${SEED_NEGOCIO_NOMBRE:-Comercializadora PapApp}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-admin123}
+      SEED_AUXILIAR_PASSWORD: ${SEED_AUXILIAR_PASSWORD:-auxiliar123}
+    volumes:
+      - ${BACKUP_HOST_PATH:-./backups}:/backups
+    expose:
+      - "4000"
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: papapp_web
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      TZ: ${TZ:-America/Bogota}
+    ports:
+      - "${APP_PORT:-3000}:80"
+
+volumes:
+  papapp_pgdata:

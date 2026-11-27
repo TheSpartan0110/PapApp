@@ -1,7 +1,7 @@
 # PapApp — Especificación Funcional y Técnica (Spec.md)
 
 - **Estado:** Aprobado para diseño detallado e implementación
-- **Versión:** 1.3
+- **Versión:** 1.4
 - **Fecha:** Noviembre 2026
 
 ---
@@ -206,9 +206,10 @@ Toda compra posee un encabezado y `N` líneas de productos comprados al proveedo
    Costo Adicional por Bulto = (Lavada + Flete + Descargue) / Total Bultos de la Compra
    Costo Unitario Integral Línea = (Subtotal Neto Línea / Bultos Línea) + Costo Adicional por Bulto
    ```
-2. **Pago separado de costos adicionales sin doble contabilización:**
+2. **Pago separado de costos adicionales sin doble contabilización y control por rubro:**
    - La deuda o pago de la papa corresponde al `Proveedor`, mientras que `Lavada`, `Flete` y `Descargue` suelen pagarse en efectivo o transferencia a terceros (lavadores, transportadores, coteros) en el momento de la compra o posteriormente.
-   - Al desembolsar estos rubros desde Caja (en el acto o después vinculándolos a la `Compra`), el movimiento de Caja se marca con naturaleza **`COSTO_CAPITALIZABLE_COMPRA`**.
+   - La entidad `Compra` lleva control explícito del monto ya desembolsado por cada rubro (`costo_lavada_pagado`, `costo_flete_pagado`, `costo_descargue_pagado`), impidiendo que la suma pagada desde Caja supere el costo capitalizado registrado.
+   - Al desembolsar estos rubros desde Caja (en el acto o después vinculándolos a la `Compra` e indicando el rubro), el movimiento de Caja se marca con naturaleza **`COSTO_CAPITALIZABLE_COMPRA`**.
    - **Efecto financiero exacto:** Resta dinero del arqueo de Caja (`Efectivo` o `Transferencia`), pero **NO se suma como Gasto Operativo** en el Estado de Resultados, ya que su costo ya quedó capitalizado dentro del valor del inventario y afectará la utilidad vía **Costo de Ventas** cuando se venda la papa.
 
 ### 10.4 Modalidades frente al Proveedor
@@ -279,10 +280,11 @@ Todo movimiento monetario del sistema especifica obligatoriamente su `Medio de P
 - **`EFECTIVO`:** Dinero físico en gaveta/caja de la bodega.
 - **`TRANSFERENCIA`:** Pagos recibidos o enviados por medios digitales/bancarios (ej. Bancolombia, Nequi, Daviplata, llave/QR), registrando referencia/comprobante opcional.
 
-### 14.2 Apertura de Sesión de Caja
+### 14.2 Apertura de Sesión de Caja y Jornada Operativa
 - Cada jornada opera sobre una **`SesionCaja`** con `fecha_operativa` y estado `ABIERTA`.
 - La apertura toma automáticamente como saldo inicial el **`Saldo Real` declarado en el cierre inmediatamente anterior** (separado en `Saldo Inicial Efectivo` y `Saldo Inicial Transferencias`).
 - No puede abrirse una nueva sesión de caja mientras exista una sesión anterior en estado `ABIERTA` (lo cual permite terminar de transcribir el cuaderno del día, cerrar formalmente esa jornada y luego abrir la siguiente).
+- **Regla de `fecha_operativa`:** Toda operación monetaria (`Compra`, `Venta`, `DevolucionVenta`, `AbonoCliente`, `PagoProveedor`, `MovimientoCaja`, `MovimientoPrestamo`) exige una `SesionCaja` en estado `ABIERTA` y registra tanto su marca temporal real (`created_at`) como la `fecha_operativa` heredada de la sesión abierta, garantizando coherencia exacta entre reportes por fecha y arqueo de caja.
 
 ### 14.3 Categorías de Ingresos de Caja
 - `Venta de Contado` / `Abono Inicial de Venta` *(automáticos desde Ventas)*
@@ -441,9 +443,10 @@ Ninguna transacción financiera o de inventario (`Compra`, `Venta`, `Devolución
 
 ### 21.2 Reglas de Anulación y Reversión Segura
 1. **Motivo obligatorio:** Toda anulación, ajuste o reversión exige texto justificativo.
-2. **Protección contra stock negativo:** Si se intenta anular una `Compra` o `Clasificación` cuyos bultos ya fueron vendidos o consumidos y cuya reversión dejaría algún producto con stock `< 0`, **el sistema bloqueará la anulación** indicando el faltante.
-3. **Recálculo de costo promedio:** Al anular una entrada válida cuyo stock aún existe, se restan las unidades y su valor de entrada original recalculando el costo promedio del stock remanente (si el stock queda en `0`, el costo promedio se conserva como última referencia).
-4. **Respeto a cajas cerradas:** Si se anula una operación monetaria cuya sesión de caja original ya está **`CERRADA`**, no se modifica el cierre histórico; el sistema genera automáticamente un **movimiento compensatorio de reversión** dentro de la `SesionCaja` actualmente **`ABIERTA`**.
+2. **Bloqueo por documentos dependientes activos:** No se permite anular una `Compra` que tenga `PagoProveedor` activos asociados, ni una `Venta` que tenga `AbonoCliente` o `DevolucionVenta` activas asociadas; primero deben anularse los documentos dependientes.
+3. **Protección contra stock negativo:** Si se intenta anular una `Compra` o `Clasificación` cuyos bultos ya fueron vendidos o consumidos y cuya reversión dejaría algún producto con stock `< 0`, **el sistema bloqueará la anulación** indicando el faltante.
+4. **Recálculo de costo promedio y protección de valor negativo:** Al anular una entrada válida cuyo stock aún existe, se restan las unidades y su valor de entrada original recalculando el costo promedio del stock remanente (si el stock queda en `0`, el costo promedio se conserva como última referencia). Si debido a salidas intermedias a otro costo el valor monetario remanente resulta `< 0`, **el sistema bloqueará la anulación** exigiendo un ajuste manual de inventario/costo.
+5. **Respeto a cajas cerradas:** Si se anula una operación monetaria cuya sesión de caja original ya está **`CERRADA`**, no se modifica el cierre histórico; el sistema genera automáticamente un **movimiento compensatorio de reversión** dentro de la `SesionCaja` actualmente **`ABIERTA`**.
 
 ### 21.3 Registro de Auditoría
 Toda acción crítica almacena: `Fecha y Hora exacta (America/Bogota)`, `Usuario`, `Entidad`, `ID Registro`, `Acción`, `Valor Anterior (JSON)`, `Valor Nuevo (JSON)`, `Motivo` e `IP local`.
@@ -466,7 +469,7 @@ Toda acción crítica almacena: `Fecha y Hora exacta (America/Bogota)`, `Usuario
 ## 23. Modelo Conceptual (24 Entidades)
 
 ### A. Configuración, Seguridad y Auditoría (3)
-1. **`Configuracion`:** Datos del negocio (encabezado PDF), prefijos y consecutivos (`FV`, `CP`, `RC`, `CE`, `DV`, `CC`), parámetros de respaldo.
+1. **`Configuracion`:** Datos del negocio (encabezado PDF), prefijos y consecutivos (`FV`, `CP`, `RC`, `CE`, `DV`, `CC`, `CL`), parámetros de respaldo.
 2. **`Usuario`:** `id`, `username`, `password_hash`, `nombre`, `rol` (`ADMINISTRADOR`), `activo`, `ultimo_acceso`.
 3. **`Auditoria`:** `id`, `fecha_hora`, `usuario_id`, `entidad`, `entidad_id`, `accion`, `valor_anterior`, `valor_nuevo`, `motivo`, `ip_origen`.
 
@@ -476,21 +479,21 @@ Toda acción crítica almacena: `Fecha y Hora exacta (America/Bogota)`, `Usuario
 6. **`Proveedor`:** `id`, `nombre`, `documento`, `telefono`, `ubicacion`, `saldo_por_pagar`, `activo`, `observaciones`.
 
 ### C. Compras y Proveedores (4)
-7. **`Compra`:** Encabezado multi-ítem con costos adicionales (`costo_lavada`, `costo_flete`, `costo_descargue`), modalidad, vencimiento, totales y saldo pendiente al proveedor.
+7. **`Compra`:** Encabezado multi-ítem con `fecha_operativa`, costos adicionales (`costo_lavada`, `costo_flete`, `costo_descargue`) y su control pagado (`costo_lavada_pagado`, `costo_flete_pagado`, `costo_descargue_pagado`), modalidad, vencimiento, totales y saldo pendiente al proveedor.
 8. **`DetalleCompra`:** Producto, cantidad en bultos, precio unitario papa, descuento, costo adicional prorrateado y costo unitario integral resultante.
-9. **`PagoProveedor`:** Consecutivo `CE`, fecha, proveedor, monto pagado, descuento pronto pago, medio de pago y referencia.
+9. **`PagoProveedor`:** Consecutivo `CE`, fecha, `fecha_operativa`, proveedor, monto pagado, descuento pronto pago, medio de pago y referencia.
 10. **`AplicacionPagoProveedor`:** Relación de montos aplicados por compra (`FIFO` o manual).
 
 ### D. Ventas, Devoluciones y Cartera (6)
-11. **`Venta`:** Consecutivo `FV`, fecha, cliente, `vendedor_referencia`, modalidad, vencimiento, totales, `abono_inicial`, `saldo_pendiente` y estado.
+11. **`Venta`:** Consecutivo `FV`, fecha, `fecha_operativa`, cliente, `vendedor_referencia`, modalidad, vencimiento, totales, `abono_inicial`, `saldo_pendiente` y estado.
 12. **`DetalleVenta`:** Producto, cantidad en bultos, cantidad devuelta acumulada, precio pactado, descuento, subtotal y `costo_unitario_promedio_historico`.
-13. **`DevolucionVenta`:** Consecutivo `DV`, fecha, venta origen, total devuelto, monto aplicado a cartera y monto reembolsado en caja.
+13. **`DevolucionVenta`:** Consecutivo `DV`, fecha, `fecha_operativa`, venta origen, total devuelto, monto aplicado a cartera y monto reembolsado en caja.
 14. **`DetalleDevolucionVenta`:** Línea de venta afectada, cantidad de bultos reingresados y costo histórico restaurado.
-15. **`AbonoCliente`:** Consecutivo `RC`, fecha, cliente, monto recibido, descuento pronto pago, medio de pago y referencia.
+15. **`AbonoCliente`:** Consecutivo `RC`, fecha, `fecha_operativa`, cliente, monto recibido, descuento pronto pago, medio de pago y referencia.
 16. **`AplicacionAbonoCliente`:** Relación de montos aplicados por factura de venta (`FIFO` o manual).
 
 ### E. Inventario y Transformación (4)
-17. **`ClasificacionInventario`:** Encabezado con producto origen, cantidad origen, costo total origen y pérdida en bultos.
+17. **`ClasificacionInventario`:** Encabezado con consecutivo `CL`, producto origen, cantidad origen, costo total origen y pérdida en bultos.
 18. **`DetalleClasificacion`:** Producto destino, indicador `es_principal`, cantidad generada y costo unitario resultante.
 19. **`Merma`:** Producto, cantidad en bultos, costo promedio histórico, costo total de merma y motivo.
 20. **`MovimientoInventario`:** Kardex inmutable de cada entrada/salida con saldo en bultos y costo promedio resultante.
