@@ -6,53 +6,150 @@
 
 ## 📌 Estado Actual del Proyecto
 
-- **Fase actual:** Especificación funcional y técnica rediseñada y aprobada (**[spec.md v2.1](spec.md)**) — *Base limpia pre-implementación*.
-- **Enfoque del diseño v2.1:** Alineado de extremo a extremo con el flujo real de trabajo del auxiliar en plaza mayorista: elimina pasos redundantes, lleva toda la contabilidad comercial y patrimonial de forma 100% interna, erradica los residuos de centavos por divisiones inexactas, incorpora lectura asistida de fotos del cuaderno de ventas (`Foto → Planilla`) e incluye un módulo de **Inicialización e Importación desde Excel** para que cualquier empresa compradora arranque desde cero o migre sus saldos cuadrados el día 1.
+- **Versión implementada:** **v2.1 — Fases 1 a 5 completas y verificadas** sobre la especificación **[spec.md](spec.md)**.
+- **Enfoque operativo v2.1:** Alineado de extremo a extremo con el flujo real de trabajo del auxiliar en plaza mayorista: lleva toda la contabilidad comercial y patrimonial de forma 100% interna, erradica los residuos de centavos por divisiones inexactas, incorpora lectura asistida de fotos del cuaderno de ventas (`Foto → Planilla`) con procesamiento efímero en RAM e incluye un módulo de **Inicialización e Importación desde Excel** para que cualquier empresa arranque desde cero o migre sus saldos cuadrados el día 1.
 
 ---
 
-## 🏛️ Arquitectura y Stack Aprobado (`ADR-001` a `ADR-009`)
+## 🏛️ Arquitectura y Stack (`ADR-001` a `ADR-009`)
 
 - **Estilo:** Monolito Modular instalable por empresa, orquestado con **Docker Compose** (`TZ=America/Bogota`).
-- **Punto de Entrada LAN:** **Nginx** como servidor de la SPA y *reverse proxy* (`/api`) en un único puerto local para PC principal, tablets y celulares conectados al Wi-Fi de la bodega.
-- **Backend:** Node.js LTS + TypeScript + **Fastify** + **Zod**.
-- **Base de Datos y ORM:** **PostgreSQL 16** + **Prisma ORM** (modelo relacional de **30 entidades** con aritmética exacta `DECIMAL`, cero `Float`).
-- **Frontend:** **React 18** + TypeScript + **Vite** + **TailwindCSS** (optimizado para captura masiva por teclado, pegado `Ctrl+V` de fotos de cuaderno, atajo en miles `×1.000` y consulta *responsive* en móvil/tablet).
-- **Documentos, Intercambio Offline e IA Opcional:** **PDFKit** en servidor (8 comprobantes en **Media Carta / A4**) + importación/exportación local en **CSV y Excel (`.xlsx`)** + conector multimodal opcional **BYOK** (**Gemini Flash** / **OpenAI `gpt-4o-mini`**) con procesamiento efímero en RAM.
-- **Seguridad y Respaldos:** Autenticación JWT con cuentas nominativas (rol operativo completo `ADMINISTRADOR`), hash `argon2`/`bcrypt`, cifrado `AES-256-GCM` para credenciales externas, auditoría inmutable y copias `pg_dump` automáticas + descarga manual en 1 clic.
+- **Punto de Entrada LAN:** **Nginx** como servidor de la SPA y *reverse proxy* (`/api`) en `http://localhost:3000` (configurable con `APP_PORT`) para PC principal, tablets y celulares conectados al Wi-Fi de la bodega.
+- **Backend:** Node.js 22 LTS + TypeScript + **Fastify 5** + **Zod**.
+- **Base de Datos y ORM:** **PostgreSQL 16** + **Prisma ORM** (modelo relacional de **30 entidades** con aritmética exacta `DECIMAL`, cero `Float`, y restricciones SQL `CHECK` para evitar stock o saldos negativos).
+- **Frontend:** **React 18** + TypeScript + **Vite 6** + **TailwindCSS** (optimizado para captura masiva por teclado, pegado `Ctrl+V` de fotos de cuaderno con compresión local `<canvas>`, atajo en miles `×1.000` y consulta *responsive* en móvil/tablet).
+- **Documentos, Intercambio Offline e IA Opcional:** **PDFKit** en servidor (8 comprobantes en **Media Carta / A4**) + importación/exportación local en **CSV y Excel (`.xlsx`)** con **ExcelJS** + conector multimodal opcional **BYOK** (**Gemini Flash** / **OpenAI `gpt-4o-mini`**) en memoria RAM.
+- **Seguridad y Respaldos:** Autenticación JWT con cuentas nominativas, hash `bcryptjs`, cifrado `AES-256-GCM` para credenciales externas, auditoría inmutable y copias `pg_dump` automáticas diarias (`node-cron`) + descarga manual en 1 clic.
 
 ---
 
-## 📄 Pilares Operativos y Contables del Negocio
+## 📂 Estructura del Repositorio
+
+```text
+├── docker-compose.yml            # Orquestación db (PostgreSQL 16) + backend + web (Nginx)
+├── .env.example                  # Variables de entorno para producción/desarrollo
+├── scripts/
+│   └── restore-backup.ps1        # Script guiado para restaurar respaldos .sql / .sql.gz
+├── backups/                      # Volumen local para copias de seguridad pg_dump
+├── backend/
+│   ├── prisma/
+│   │   ├── schema.prisma         # 30 entidades relacionales DECIMAL
+│   │   ├── migrations/           # Migración inicial + restricciones SQL CHECK
+│   │   └── seed.ts               # Semilla limpia (Configuración, admin/auxiliar, 44444, 5 variedades)
+│   ├── src/
+│   │   ├── config/               # env.ts, prisma.ts
+│   │   ├── plugins/              # auth.ts (JWT), errorHandler.ts
+│   │   ├── services/             # kardex.service.ts (FOR UPDATE), caja.service.ts (cascada)
+│   │   ├── utils/                # decimal.ts, crypto.ts (AES-256-GCM), consecutivo.ts, fecha.ts
+│   │   └── modules/              # 19 módulos: auth, usuarios, auditoria, configuracion, terceros,
+│   │                             # productos, inicializacion, backups, viajes, compras, inventario,
+│   │                             # ventas (+ ia-cuaderno), tesoreria, cruces, prestamos, caja,
+│   │                             # balance, reportes, pdf
+│   └── tests/
+│       └── v2.test.ts            # Suite E2E de integración contra PostgreSQL real
+└── frontend/
+    ├── nginx.conf                # SPA + reverse proxy /api -> backend:4000
+    └── src/
+        ├── api/                  # Cliente HTTP + descarga de PDF/Excel/Backup
+        ├── context/              # AuthContext + fechaOperativa + modoMiles (×1.000)
+        ├── components/           # Layout con selector de fecha operativa y conmutador de miles
+        ├── utils/                # Compresión local de imágenes (<canvas>, máx. 2048px)
+        └── pages/                # 14 vistas operativas (Login, Dashboard, Terceros, Productos,
+                                  # Inicialización, Configuración, Viajes/Compras, Inventario,
+                                  # Ventas Cuaderno+IA, Tesorería/Cruces/Préstamos, Caja/Cierre,
+                                  # Balance/PYG/Cortes, Reportes Excel/CSV, Auditoría)
+```
+
+---
+
+## 🚀 Puesta en Marcha Rápida (Docker Compose — Producción LAN)
+
+### Requisitos
+- **Docker Desktop** (o Docker Engine + Compose v2) en ejecución.
+
+### 1. Configurar variables de entorno
+```powershell
+Copy-Item .env.example .env
+# Opcional: editar JWT_SECRET, IA_CREDENTIAL_SECRET y contraseñas semilla en .env
+```
+
+### 2. Construir y levantar toda la pila
+```powershell
+docker compose up -d --build
+```
+
+Al iniciar, el contenedor `papapp_v2_backend` ejecuta automáticamente `prisma migrate deploy` y `prisma/seed.ts` (idempotente) antes de levantar la API.
+
+### 3. Acceder a la aplicación
+- **Web (PC local / LAN):** `http://localhost:3000` (o `http://<IP_LOCAL_PC>:3000` desde tablets/celulares en la misma red Wi-Fi).
+- **Verificación de salud:** `http://localhost:3000/api/health`
+- **Credenciales iniciales (semilla):**
+  - `admin` / `admin123` (cambiar contraseña desde **Configuración → Usuarios** en el primer ingreso).
+  - `auxiliar` / `auxiliar123`.
+
+---
+
+## 🛠️ Desarrollo Local y Pruebas de Integración
+
+### Base de datos PostgreSQL en Docker
+```powershell
+docker compose up -d db
+```
+
+### Backend (Fastify + Prisma + Vitest)
+```powershell
+cd backend
+Copy-Item ..\.env.example .env
+npm install
+npx prisma migrate deploy
+npx tsx prisma/seed.ts
+npm run dev          # API en http://localhost:4000
+```
+
+Para ejecutar la suite de pruebas de integración E2E (valida todo el ciclo contable de Fases 1–5 con cuadre patrimonial exacto `$0.00`, reapertura en cascada, bloqueos `409`, 8 PDFs, Excel/CSV y protección anti-alucinación de IA):
+```powershell
+cd backend
+npx prisma migrate reset --force
+npm test
+```
+
+### Frontend (React 18 + Vite)
+```powershell
+cd frontend
+npm install
+npm run dev          # Vite en http://localhost:5173 (con proxy /api -> localhost:4000)
+```
+
+---
+
+## 💾 Copias de Seguridad y Restauración
+
+- **Backup automático:** Programado diariamente vía `BACKUP_CRON` (por defecto `0 20 * * *`, 8:00 p. m. `America/Bogota`) con retención configurable (`BACKUP_RETENTION_DAYS=30`) en la carpeta `./backups`.
+- **Backup manual en 1 clic:** Desde **Configuración → Respaldos** en la interfaz web (`POST /api/backups/ejecutar` y descarga directa).
+- **Restauración guiada (PowerShell):**
+  ```powershell
+  .\scripts\restore-backup.ps1 -BackupFile .\backups\papapp_backup_YYYYMMDD_HHMMSS.sql.gz
+  ```
+
+---
+
+## 📄 Pilares Operativos y Contables Implementados
 
 1. **Rentabilidad Real por Juego de Inventarios (`BALANCE`) + Prueba Patrimonial (`PYG`):**
-   - La utilidad oficial entre dos cortes se calcula mediante **Juego de Inventarios**:
-     `Utilidad Bruta = Ventas Netas + Inventario Final − Compras Netas − Inventario Inicial` y `Utilidad Neta = Utilidad Bruta − Gastos`.
-   - El inventario se valora con el **último costo unitario de entrada** o ajuste manual confirmado en la **Foto de Valoración (`FotoInventario`)** integrada al cierre diario.
-   - Todo corte se valida con dos candados automáticos: **Cuadre Físico de Bultos** y **Prueba de Ecuación Patrimonial (`CxC + Inventario + Saldo Total Caja − CxP`)** exacta al peso, permitiendo además **Cortes / Traslados opcionales de Ganancias** a cuenta por pagar del propietario/socio.
-2. **Liquidación de Viaje (`Presupuesto`) en 1 Sola Pantalla:**
-   - Liquida en un único paso la llegada de camiones de papa sucia: proveedor (1 o 2 precios), hasta 2 lavaderos con tarifas diferenciadas por peso (`50 Kg` y `65 Kg`), flete y descargue, creando **cuentas por pagar (`CxP`) o salidas de caja independientes** por cada tercero involucrado, cuadrando el costo con **marca `"X"`** e ingresando los bultos limpios directo al stock.
-   - Incluye **Compra Directa** para papa ya limpia y **Grilla Rápida de Reclasificación / Merma (`+/-`)** para movimientos internos en bodega.
-3. **Maestro Único de Terceros Multi-Rol y Cruce `CxC` vs `CxP`:**
-   - Unifica en una sola tabla a clientes, proveedores, lavaderos, transportadores y socios/prestamistas (con ficha 360° de saldos a favor y en contra) y permite **compensar/cruzar cuentas (`CxC` contra `CxP`)** sin fingir movimientos de caja.
-4. **Transcripción Ultrarrápida del Cuaderno (Manual + Asistente IA Opcional) y Cero Centavos Basura:**
-   - Combina **Modo Planilla de Cuaderno** (captura masiva en grilla que genera/agrupa las facturas del día) con factura individual sin límite de ítems, conmutador de captura en miles (`140` → `$140.000`) y entrada dual **`Precio Unitario ↔ Valor Total Exacto`** (eliminando descuadres en ventas como `3 bultos por $100.000`).
-   - Incluye **Transcripción Inteligente `Foto → Planilla` (BYOK opcional):** permite pegar con `Ctrl+V` o arrastrar desde el PC la foto del cuaderno de ventas; la IA interpreta abreviaturas y catálogo en memoria (descartando la imagen sin guardarla en disco) y vuelca los renglones en la planilla resaltando en amarillo cualquier duda para edición previa.
-5. **Tesorería en Lote (`FIFO` Automático) y Jornadas Reabribles en Cascada:**
-   - **Planilla Rápida de Tesorería** para registrar todos los recaudos, pagos a proveedores/lavaderos y gastos del día en una sola vista aplicando `FIFO` automático sin buscar códigos de factura.
-   - Arqueo dual (`Efectivo` y `Transferencias` + `Saldo Total` para `PYG`), selección libre de `fecha_operativa` para transcribir días acumulados y **Reapertura Auditada de Días Cerrados** con recálculo automático en cascada del arrastre de Caja.
+   - `Utilidad Bruta = Ventas Netas + Inventario Final − Compras Netas − Inventario Inicial` y `Utilidad Neta = Utilidad Bruta − Gastos`.
+   - Valoración por último costo de entrada o ajuste confirmado en la **Foto de Valoración (`FotoInventario`)** integrada al cierre diario, con reconstrucción histórica exacta de bultos a cualquier fecha.
+   - Doble candado automático: **Cuadre Físico de Bultos** y **Prueba de Ecuación Patrimonial (`CxC + Inventario + Saldo Total Caja − CxP`)** exacta al peso + **Cortes / Traslados opcionales de Ganancias (`CG`)**.
+2. **Liquidación de Viaje (`PP`) en 1 Sola Pantalla + Compra Directa (`CP`):**
+   - Liquida camión de papa sucia con proveedor (1 o 2 tramos de precio), hasta 2 lavaderos con tarifas diferenciadas (`50 Kg` y `65 Kg`), flete y descargue, generando obligaciones `CxP` o salidas de caja independientes por tercero y absorbiendo costos de proceso mediante la **marca `"X"`**.
+   - Incluye **Compra Directa** para papa limpia y **Grilla Rápida de Reclasificación / Merma (`+/-`)**.
+3. **Maestro Único de Terceros Multi-Rol y Cruce `CxC` vs `CxP` (`CR`):**
+   - Unifica clientes, proveedores, lavaderos, transportadores y socios/prestamistas con Ficha 360° y compensación directa `CxC ↔ CxP` (FIFO o selección manual) sin distorsionar la Caja.
+4. **Transcripción Ultrarrápida del Cuaderno (Manual + Asistente IA BYOK) y Cero Centavos Basura:**
+   - **Planilla de Cuaderno** en lote, **Factura Individual**, conmutador en miles (`×1.000`), modo **`Valor Total Exacto ↔ Precio Unitario`** y **Transcripción `Foto → Planilla`** (`Ctrl+V` / drag-and-drop) en memoria RAM sin guardar imágenes en disco.
+5. **Tesorería en Lote (`FIFO`), Préstamos y Caja Dual Reabrible en Cascada:**
+   - Planilla unificada de recaudos `RC`, pagos `CE` (con protección estricta anti-sobrepago) y gastos, préstamos con capital/intereses y **Reapertura Auditada** que recalcula automáticamente toda la cascada de días posteriores.
 6. **Inicialización Multi-Empresa desde Cero o Excel:**
-   - Arranca limpio desde cero e incluye un asistente de **Inicialización** para importar catálogos y saldos iniciales (`CxC`, `CxP`, préstamos, inventario y caja) desde plantillas Excel/CSV sellando el Patrimonio Base Inicial cuadrado.
-
----
-
-## 🗺️ Hoja de Ruta de Implementación (MVP)
-
-1. **Fase 1 — Base, Seguridad, Maestros Unificados, Inicialización y Auditoría:** Infraestructura Docker + Nginx + PostgreSQL/Prisma (30 entidades `DECIMAL`), Auth JWT, Auditoría transversal, Configuración, Maestro único de `Tercero` multi-rol, Catálogo `Variedad × Calibre × Peso (50Kg/65Kg)` en 1 clic, Asistente de Inicialización/Importación Excel y Backups.
-2. **Fase 2 — Liquidación de Viajes (`Presupuesto`), Compras Directas, Inventario y Fotos:** Pantalla única de Liquidación de Viaje con `CxP` por tercero y absorción `"X"`, Compra Directa, Kardex de bultos, Grilla rápida de Reclasificación/Merma (`+/-`) y `FotoInventario`.
-3. **Fase 3 — Ventas Ultrarrápidas (Planilla + Asistente IA de Cuaderno + Factura), Devoluciones y Cartera:** Captura en lote desde cuaderno + transcripción opcional `Foto → Planilla` en memoria (`Ctrl+V`/drag-and-drop con alertas de confianza) + factura individual, cálculo exacto `Precio Unitario ↔ Valor Total`, modo miles (`×1.000`), control de riesgo/cupo y Devoluciones (`DV`).
-4. **Fase 4 — Tesorería en Lote, Cruces `CxC`/`CxP`, Préstamos y Caja con Cascada:** Planilla Rápida de Tesorería (`FIFO` automático + gastos), Cruce de Cuentas (`CR`), Préstamos, Jornadas de Caja duales por `fecha_operativa` y Reapertura Auditada con recálculo en cascada.
-5. **Fase 5 — Balance (`Juego de Inventarios`), Prueba Patrimonial (`PYG`), PDFs y Excel:** Tablero de `BALANCE` y `PYG` con candados de cuadre y Cortes de Ganancias (`CG`), 8 comprobantes PDF en **Media Carta / A4** y exportación completa a **CSV / Excel (`.xlsx`)**.
+   - Asistente con descarga de plantilla `.xlsx`, validación *dry-run* y carga masiva de terceros, productos, inventario inicial, cartera, obligaciones, préstamos y caja inicial sellando el Patrimonio Base Inicial.
 
 ---
 

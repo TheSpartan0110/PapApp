@@ -1,0 +1,860 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum RolUsuario {
+  ADMINISTRADOR
+}
+
+enum NivelRiesgo {
+  EXCELENTE
+  BUENO
+  REGULAR
+  RESTRINGIDO
+  BLOQUEADO
+}
+
+enum ModalidadPago {
+  CONTADO
+  CREDITO
+}
+
+enum MedioPago {
+  EFECTIVO
+  TRANSFERENCIA
+}
+
+enum ModoPrecio {
+  UNITARIO
+  TOTAL
+}
+
+enum OrigenObligacionCompra {
+  VIAJE_PAPA
+  VIAJE_LAVADA
+  VIAJE_FLETE
+  VIAJE_DESCARGUE
+  COMPRA_DIRECTA
+  CORTE_GANANCIA
+  SALDO_INICIAL
+}
+
+enum EstadoDocumento {
+  ACTIVO
+  ANULADO
+}
+
+enum OrigenCapturaVenta {
+  PLANILLA_CUADERNO
+  IA_CUADERNO
+  INDIVIDUAL
+  SALDO_INICIAL
+}
+
+enum TipoResultadoReclasificacion {
+  RECLASIFICACION_PURA
+  MERMA_BODEGA
+  AJUSTE_POSITIVO
+}
+
+enum TipoMovimientoKardex {
+  ENTRADA_VIAJE
+  ENTRADA_COMPRA
+  SALIDA_VENTA
+  ENTRADA_DEVOLUCION
+  RECLASIFICACION
+  MERMA
+  AJUSTE_INICIAL
+  ANULACION
+}
+
+enum EstadoJornadaCaja {
+  ABIERTA
+  CERRADA
+  REABIERTA
+}
+
+enum TipoMovimientoCaja {
+  INGRESO
+  EGRESO
+}
+
+enum CategoriaMovimientoCaja {
+  VENTA_CONTADO
+  ABONO_INICIAL_VENTA
+  ABONO_CARTERA
+  COMPRA_CONTADO
+  PAGO_TERCERO
+  REEMBOLSO_DEVOLUCION
+  PRESTAMO_OTORGADO
+  COBRO_PRESTAMO
+  PRESTAMO_RECIBIDO
+  PAGO_PRESTAMO
+  GASTO_OPERATIVO
+  OTRO_INGRESO
+  AJUSTE_SOBRANTE
+  AJUSTE_FALTANTE
+  REVERSION
+}
+
+enum TipoPrestamo {
+  POR_COBRAR
+  POR_PAGAR
+}
+
+enum IaProveedor {
+  GEMINI
+  OPENAI
+}
+
+// ============================================================================
+// A. CONFIGURACIÓN, INICIALIZACIÓN, SEGURIDAD Y AUDITORÍA (4)
+// ============================================================================
+
+model Configuracion {
+  id                          Int          @id @default(1)
+  nombreNegocio               String       @map("nombre_negocio")
+  nit                         String?
+  telefono                    String?
+  direccion                   String?
+  encabezadoPdf               String?      @map("encabezado_pdf")
+  tarifaLavada50Kg            Decimal      @default(4500) @map("tarifa_lavada_50kg") @db.Decimal(14, 2)
+  tarifaLavada65Kg            Decimal      @default(3200) @map("tarifa_lavada_65kg") @db.Decimal(14, 2)
+  tarifaDescargueBulto        Decimal      @default(500) @map("tarifa_descargue_bulto") @db.Decimal(14, 2)
+  modoMilesDefecto            Boolean      @default(true) @map("modo_miles_defecto")
+  terceroSocioDefectoId       Int?         @map("tercero_socio_defecto_id")
+  terceroSocioDefecto         Tercero?     @relation("ConfigSocioDefecto", fields: [terceroSocioDefectoId], references: [id])
+  inicializado                Boolean      @default(false)
+
+  // Consecutivos
+  prefijoFv                   String       @default("FV") @map("prefijo_fv")
+  consecutivoFv               Int          @default(1) @map("consecutivo_fv")
+  prefijoPp                   String       @default("PP") @map("prefijo_pp")
+  consecutivoPp               Int          @default(1) @map("consecutivo_pp")
+  prefijoCp                   String       @default("CP") @map("prefijo_cp")
+  consecutivoCp               Int          @default(1) @map("consecutivo_cp")
+  prefijoRc                   String       @default("RC") @map("prefijo_rc")
+  consecutivoRc               Int          @default(1) @map("consecutivo_rc")
+  prefijoCe                   String       @default("CE") @map("prefijo_ce")
+  consecutivoCe               Int          @default(1) @map("consecutivo_ce")
+  prefijoCr                   String       @default("CR") @map("prefijo_cr")
+  consecutivoCr               Int          @default(1) @map("consecutivo_cr")
+  prefijoDv                   String       @default("DV") @map("prefijo_dv")
+  consecutivoDv               Int          @default(1) @map("consecutivo_dv")
+  prefijoRi                   String       @default("RI") @map("prefijo_ri")
+  consecutivoRi               Int          @default(1) @map("consecutivo_ri")
+  prefijoCc                   String       @default("CC") @map("prefijo_cc")
+  consecutivoCc               Int          @default(1) @map("consecutivo_cc")
+  prefijoCg                   String       @default("CG") @map("prefijo_cg")
+  consecutivoCg               Int          @default(1) @map("consecutivo_cg")
+
+  // Asistente IA BYOK opcional
+  iaActiva                    Boolean      @default(false) @map("ia_activa")
+  iaProveedor                 IaProveedor  @default(GEMINI) @map("ia_proveedor")
+  iaModelo                    String       @default("gemini-2.5-flash") @map("ia_modelo")
+  iaApiKeyCifrada             String?      @map("ia_api_key_cifrada")
+  diccionarioAliasCuaderno    Json         @default("{}") @map("diccionario_alias_cuaderno")
+  variedadDefectoCuadernoId   Int?         @map("variedad_defecto_cuaderno_id")
+  pesoDefectoCuadernoKg       Decimal      @default(50) @map("peso_defecto_cuaderno_kg") @db.Decimal(6, 2)
+
+  // Backups
+  backupHoraCron              String       @default("0 20 * * *") @map("backup_hora_cron")
+  backupRetencionDias         Int          @default(30) @map("backup_retencion_dias")
+  updatedAt                   DateTime     @updatedAt @map("updated_at")
+
+  @@map("configuracion")
+}
+
+model Usuario {
+  id                     Int                       @id @default(autoincrement())
+  username               String                    @unique
+  passwordHash           String                    @map("password_hash")
+  nombre                 String
+  rol                    RolUsuario                @default(ADMINISTRADOR)
+  activo                 Boolean                   @default(true)
+  ultimoAcceso           DateTime?                 @map("ultimo_acceso")
+  createdAt              DateTime                  @default(now()) @map("created_at")
+  updatedAt              DateTime                  @updatedAt @map("updated_at")
+
+  auditorias             Auditoria[]
+  lotesInicializacion    LoteInicializacion[]
+  viajes                 LiquidacionViaje[]
+  obligaciones           ObligacionCompra[]
+  pagosTerceros          PagoTercero[]
+  ventas                 Venta[]
+  devoluciones           DevolucionVenta[]
+  abonosClientes         AbonoCliente[]
+  crucesCuentas          CruceCuentasTercero[]
+  reclasificaciones      ReclasificacionInventario[]
+  movimientosInventario  MovimientoInventario[]
+  fotosInventario        FotoInventario[]
+  jornadasAbiertas       JornadaCaja[]             @relation("JornadaUsuario")
+  movimientosCaja        MovimientoCaja[]
+  prestamos              Prestamo[]
+  movimientosPrestamo    MovimientoPrestamo[]
+  cortesGanancias        CorteGanancia[]
+
+  @@map("usuarios")
+}
+
+model Auditoria {
+  id            Int      @id @default(autoincrement())
+  fechaHora     DateTime @default(now()) @map("fecha_hora")
+  usuarioId     Int?     @map("usuario_id")
+  usuario       Usuario? @relation(fields: [usuarioId], references: [id])
+  entidad       String
+  entidadId     String   @map("entidad_id")
+  accion        String
+  valorAnterior Json?    @map("valor_anterior")
+  valorNuevo    Json?    @map("valor_nuevo")
+  motivo        String?
+  ipOrigen      String?  @map("ip_origen")
+
+  @@index([entidad, entidadId])
+  @@index([fechaHora])
+  @@map("auditoria")
+}
+
+model LoteInicializacion {
+  id                       Int      @id @default(autoincrement())
+  fechaCorteInicial        DateTime @map("fecha_corte_inicial") @db.Date
+  tercerosImportados       Int      @default(0) @map("terceros_importados")
+  productosImportados      Int      @default(0) @map("productos_importados")
+  cxcInicialTotal          Decimal  @default(0) @map("cxc_inicial_total") @db.Decimal(14, 2)
+  cxpInicialTotal          Decimal  @default(0) @map("cxp_inicial_total") @db.Decimal(14, 2)
+  prestamosCobrarInicial   Decimal  @default(0) @map("prestamos_cobrar_inicial") @db.Decimal(14, 2)
+  prestamosPagarInicial    Decimal  @default(0) @map("prestamos_pagar_inicial") @db.Decimal(14, 2)
+  inventarioInicialValor   Decimal  @default(0) @map("inventario_inicial_valor") @db.Decimal(14, 2)
+  cajaInicialTotal         Decimal  @default(0) @map("caja_inicial_total") @db.Decimal(14, 2)
+  patrimonioInicialSellado Decimal  @default(0) @map("patrimonio_inicial_sellado") @db.Decimal(14, 2)
+  origen                   String   @default("MANUAL")
+  usuarioId                Int      @map("usuario_id")
+  usuario                  Usuario  @relation(fields: [usuarioId], references: [id])
+  createdAt                DateTime @default(now()) @map("created_at")
+
+  @@map("lotes_inicializacion")
+}
+
+// ============================================================================
+// B. CATÁLOGOS MAESTROS UNIFICADOS (3)
+// ============================================================================
+
+model VariedadPapa {
+  id                Int                        @id @default(autoincrement())
+  nombre            String                     @unique
+  orden             Int                        @default(0)
+  activa            Boolean                    @default(true)
+  createdAt         DateTime                   @default(now()) @map("created_at")
+
+  productos         Producto[]
+  viajes            LiquidacionViaje[]
+  reclasificaciones ReclasificacionInventario[]
+
+  @@map("variedades_papa")
+}
+
+model Producto {
+  id                   Int                        @id @default(autoincrement())
+  codigo               String                     @unique
+  variedadId           Int                        @map("variedad_id")
+  variedad             VariedadPapa               @relation(fields: [variedadId], references: [id])
+  calibre              String
+  nombre               String                     @unique
+  pesoBultoKg          Decimal                    @default(50) @map("peso_bulto_kg") @db.Decimal(6, 2)
+  absorbePorDefecto    Boolean                    @default(false) @map("absorbe_por_defecto")
+  stockBultos          Decimal                    @default(0) @map("stock_bultos") @db.Decimal(12, 2)
+  valorUnitarioVigente Decimal                    @default(0) @map("valor_unitario_vigente") @db.Decimal(14, 2)
+  activo               Boolean                    @default(true)
+  observaciones        String?
+  createdAt            DateTime                   @default(now()) @map("created_at")
+  updatedAt            DateTime                   @updatedAt @map("updated_at")
+
+  detallesViaje        DetalleLiquidacionViaje[]
+  detallesCompra       DetalleCompraDirecta[]
+  detallesVenta        DetalleVenta[]
+  detallesReclasif     DetalleReclasificacion[]
+  movimientosKardex    MovimientoInventario[]
+  detallesFoto         DetalleFotoInventario[]
+
+  @@index([variedadId])
+  @@map("productos")
+}
+
+model Tercero {
+  id                  Int                     @id @default(autoincrement())
+  codigo              String                  @unique
+  nombre              String
+  documento           String?
+  telefono            String?
+  ubicacion           String?
+  esCliente           Boolean                 @default(false) @map("es_cliente")
+  esProveedor         Boolean                 @default(false) @map("es_proveedor")
+  esLavadero          Boolean                 @default(false) @map("es_lavadero")
+  esTransportador     Boolean                 @default(false) @map("es_transportador")
+  esSocioPrestamista  Boolean                 @default(false) @map("es_socio_prestamista")
+  esGenericoCaja      Boolean                 @default(false) @map("es_generico_caja")
+  nivelRiesgo         NivelRiesgo             @default(BUENO) @map("nivel_riesgo")
+  diasPlazoDefecto    Int                     @default(15) @map("dias_plazo_defecto")
+  cupoCredito         Decimal?                @map("cupo_credito") @db.Decimal(14, 2)
+  saldoPorCobrar      Decimal                 @default(0) @map("saldo_por_cobrar") @db.Decimal(14, 2)
+  saldoPorPagar       Decimal                 @default(0) @map("saldo_por_pagar") @db.Decimal(14, 2)
+  activo              Boolean                 @default(true)
+  observaciones       String?
+  createdAt           DateTime                @default(now()) @map("created_at")
+  updatedAt           DateTime                @updatedAt @map("updated_at")
+
+  configSocios        Configuracion[]         @relation("ConfigSocioDefecto")
+  viajesProveedor     LiquidacionViaje[]      @relation("ViajeProveedor")
+  viajesLavadero1     LiquidacionViaje[]      @relation("ViajeLavadero1")
+  viajesLavadero2     LiquidacionViaje[]      @relation("ViajeLavadero2")
+  viajesFlete         LiquidacionViaje[]      @relation("ViajeFlete")
+  viajesDescargue     LiquidacionViaje[]      @relation("ViajeDescargue")
+  obligacionesCompra  ObligacionCompra[]
+  pagosRecibidos      PagoTercero[]
+  ventasCliente       Venta[]
+  abonosCliente       AbonoCliente[]
+  crucesCuentas       CruceCuentasTercero[]
+  movimientosCaja     MovimientoCaja[]
+  prestamos           Prestamo[]
+  cortesGanancias     CorteGanancia[]
+
+  @@index([nombre])
+  @@map("terceros")
+}
+
+// ============================================================================
+// C. LIQUIDACIÓN DE VIAJES, COMPRAS Y CUENTAS POR PAGAR (6)
+// ============================================================================
+
+model LiquidacionViaje {
+  id                  Int                       @id @default(autoincrement())
+  consecutivo         String                    @unique
+  fechaOperativa      DateTime                  @map("fecha_operativa") @db.Date
+  variedadId          Int                       @map("variedad_id")
+  variedad            VariedadPapa              @relation(fields: [variedadId], references: [id])
+  proveedorId         Int                       @map("proveedor_id")
+  proveedor           Tercero                   @relation("ViajeProveedor", fields: [proveedorId], references: [id])
+  modalidadPapa       ModalidadPago             @map("modalidad_papa")
+  bultosSucios        Decimal                   @map("bultos_sucios") @db.Decimal(12, 2)
+  bultosTramo1        Decimal                   @map("bultos_tramo1") @db.Decimal(12, 2)
+  precioTramo1        Decimal                   @map("precio_tramo1") @db.Decimal(14, 2)
+  bultosTramo2        Decimal                   @default(0) @map("bultos_tramo2") @db.Decimal(12, 2)
+  precioTramo2        Decimal                   @default(0) @map("precio_tramo2") @db.Decimal(14, 2)
+  totalPapaSucia      Decimal                   @map("total_papa_sucia") @db.Decimal(14, 2)
+
+  // Lavadero 1
+  lavadero1Id         Int?                      @map("lavadero1_id")
+  lavadero1           Tercero?                  @relation("ViajeLavadero1", fields: [lavadero1Id], references: [id])
+  modalidadLav1       ModalidadPago?            @map("modalidad_lav1")
+  lav1Bultos50        Decimal                   @default(0) @map("lav1_bultos_50") @db.Decimal(12, 2)
+  lav1Tarifa50        Decimal                   @default(0) @map("lav1_tarifa_50") @db.Decimal(14, 2)
+  lav1Bultos65        Decimal                   @default(0) @map("lav1_bultos_65") @db.Decimal(12, 2)
+  lav1Tarifa65        Decimal                   @default(0) @map("lav1_tarifa_65") @db.Decimal(14, 2)
+  totalLavada1        Decimal                   @default(0) @map("total_lavada1") @db.Decimal(14, 2)
+
+  // Lavadero 2
+  lavadero2Id         Int?                      @map("lavadero2_id")
+  lavadero2           Tercero?                  @relation("ViajeLavadero2", fields: [lavadero2Id], references: [id])
+  modalidadLav2       ModalidadPago?            @map("modalidad_lav2")
+  lav2Bultos50        Decimal                   @default(0) @map("lav2_bultos_50") @db.Decimal(12, 2)
+  lav2Tarifa50        Decimal                   @default(0) @map("lav2_tarifa_50") @db.Decimal(14, 2)
+  lav2Bultos65        Decimal                   @default(0) @map("lav2_bultos_65") @db.Decimal(12, 2)
+  lav2Tarifa65        Decimal                   @default(0) @map("lav2_tarifa_65") @db.Decimal(14, 2)
+  totalLavada2        Decimal                   @default(0) @map("total_lavada2") @db.Decimal(14, 2)
+
+  // Flete y Descargue
+  transportadorId     Int?                      @map("transportador_id")
+  transportador       Tercero?                  @relation("ViajeFlete", fields: [transportadorId], references: [id])
+  modalidadFlete      ModalidadPago?            @map("modalidad_flete")
+  totalFlete          Decimal                   @default(0) @map("total_flete") @db.Decimal(14, 2)
+
+  terceroDescargueId  Int?                      @map("tercero_descargue_id")
+  terceroDescargue    Tercero?                  @relation("ViajeDescargue", fields: [terceroDescargueId], references: [id])
+  modalidadDescargue  ModalidadPago?            @map("modalidad_descargue")
+  tarifaDescargue     Decimal                   @default(0) @map("tarifa_descargue") @db.Decimal(14, 2)
+  totalDescargue      Decimal                   @default(0) @map("total_descargue") @db.Decimal(14, 2)
+
+  granTotalViaje      Decimal                   @map("gran_total_viaje") @db.Decimal(14, 2)
+  totalBultosLimpios  Decimal                   @map("total_bultos_limpios") @db.Decimal(12, 2)
+  mermaLavadoBultos   Decimal                   @map("merma_lavado_bultos") @db.Decimal(12, 2)
+  estado              EstadoDocumento           @default(ACTIVO)
+  observaciones       String?
+  motivoAnulacion     String?                   @map("motivo_anulacion")
+  usuarioId           Int                       @map("usuario_id")
+  usuario             Usuario                   @relation(fields: [usuarioId], references: [id])
+  createdAt           DateTime                  @default(now()) @map("created_at")
+
+  detalles            DetalleLiquidacionViaje[]
+  obligaciones        ObligacionCompra[]
+
+  @@index([fechaOperativa])
+  @@map("liquidaciones_viaje")
+}
+
+model DetalleLiquidacionViaje {
+  id                  Int              @id @default(autoincrement())
+  liquidacionViajeId  Int              @map("liquidacion_viaje_id")
+  liquidacionViaje    LiquidacionViaje @relation(fields: [liquidacionViajeId], references: [id])
+  productoId          Int              @map("producto_id")
+  producto            Producto         @relation(fields: [productoId], references: [id])
+  cantidadBultos      Decimal          @map("cantidad_bultos") @db.Decimal(12, 2)
+  marcaAbsorcionX     Boolean          @default(false) @map("marca_absorcion_x")
+  precioBase          Decimal          @default(0) @map("precio_base") @db.Decimal(14, 2)
+  costoUnitarioFinal  Decimal          @map("costo_unitario_final") @db.Decimal(14, 4)
+  subtotalAsignado    Decimal          @map("subtotal_asignado") @db.Decimal(14, 2)
+
+  @@map("detalles_liquidacion_viaje")
+}
+
+model ObligacionCompra {
+  id                  Int                     @id @default(autoincrement())
+  consecutivo         String                  @unique
+  fechaOperativa      DateTime                @map("fecha_operativa") @db.Date
+  terceroId           Int                     @map("tercero_id")
+  tercero             Tercero                 @relation(fields: [terceroId], references: [id])
+  origen              OrigenObligacionCompra
+  liquidacionViajeId  Int?                    @map("liquidacion_viaje_id")
+  liquidacionViaje    LiquidacionViaje?       @relation(fields: [liquidacionViajeId], references: [id])
+  modalidad           ModalidadPago
+  fechaVencimiento    DateTime?               @map("fecha_vencimiento") @db.Date
+  total               Decimal                 @db.Decimal(14, 2)
+  descuento           Decimal                 @default(0) @db.Decimal(14, 2)
+  saldoPendiente      Decimal                 @map("saldo_pendiente") @db.Decimal(14, 2)
+  estado              EstadoDocumento         @default(ACTIVO)
+  observaciones       String?
+  motivoAnulacion     String?                 @map("motivo_anulacion")
+  usuarioId           Int                     @map("usuario_id")
+  usuario             Usuario                 @relation(fields: [usuarioId], references: [id])
+  createdAt           DateTime                @default(now()) @map("created_at")
+
+  detallesDirectos    DetalleCompraDirecta[]
+  aplicacionesPago    AplicacionPagoTercero[]
+  cortesGanancias     CorteGanancia[]
+
+  @@index([fechaOperativa])
+  @@index([terceroId, estado])
+  @@map("obligaciones_compra")
+}
+
+model DetalleCompraDirecta {
+  id                  Int              @id @default(autoincrement())
+  obligacionCompraId  Int              @map("obligacion_compra_id")
+  obligacionCompra    ObligacionCompra @relation(fields: [obligacionCompraId], references: [id])
+  productoId          Int              @map("producto_id")
+  producto            Producto         @relation(fields: [productoId], references: [id])
+  cantidadBultos      Decimal          @map("cantidad_bultos") @db.Decimal(12, 2)
+  modoPrecio          ModoPrecio       @default(UNITARIO) @map("modo_precio")
+  precioUnitarioRef   Decimal          @map("precio_unitario_ref") @db.Decimal(14, 4)
+  descuento           Decimal          @default(0) @db.Decimal(14, 2)
+  subtotal            Decimal          @db.Decimal(14, 2)
+
+  @@map("detalles_compra_directa")
+}
+
+model PagoTercero {
+  id                  Int                     @id @default(autoincrement())
+  consecutivo         String                  @unique
+  fechaOperativa      DateTime                @map("fecha_operativa") @db.Date
+  terceroId           Int                     @map("tercero_id")
+  tercero             Tercero                 @relation(fields: [terceroId], references: [id])
+  montoPagado         Decimal                 @map("monto_pagado") @db.Decimal(14, 2)
+  descuentoProntoPago Decimal                 @default(0) @map("descuento_pronto_pago") @db.Decimal(14, 2)
+  medioPago           MedioPago               @map("medio_pago")
+  referencia          String?
+  estado              EstadoDocumento         @default(ACTIVO)
+  observaciones       String?
+  motivoAnulacion     String?                 @map("motivo_anulacion")
+  usuarioId           Int                     @map("usuario_id")
+  usuario             Usuario                 @relation(fields: [usuarioId], references: [id])
+  createdAt           DateTime                @default(now()) @map("created_at")
+
+  aplicaciones        AplicacionPagoTercero[]
+
+  @@index([fechaOperativa])
+  @@index([terceroId])
+  @@map("pagos_terceros")
+}
+
+model AplicacionPagoTercero {
+  id                  Int              @id @default(autoincrement())
+  pagoTerceroId       Int              @map("pago_tercero_id")
+  pagoTercero         PagoTercero      @relation(fields: [pagoTerceroId], references: [id])
+  obligacionCompraId  Int              @map("obligacion_compra_id")
+  obligacionCompra    ObligacionCompra @relation(fields: [obligacionCompraId], references: [id])
+  montoAplicado       Decimal          @map("monto_aplicado") @db.Decimal(14, 2)
+  descuentoAplicado   Decimal          @default(0) @map("descuento_aplicado") @db.Decimal(14, 2)
+
+  @@map("aplicaciones_pago_tercero")
+}
+
+// ============================================================================
+// D. VENTAS, DEVOLUCIONES, CARTERA Y CRUCES (7)
+// ============================================================================
+
+model Venta {
+  id                 Int                      @id @default(autoincrement())
+  consecutivo        String                   @unique
+  fechaOperativa     DateTime                 @map("fecha_operativa") @db.Date
+  terceroClienteId   Int                      @map("tercero_cliente_id")
+  terceroCliente     Tercero                  @relation(fields: [terceroClienteId], references: [id])
+  origenCaptura      OrigenCapturaVenta       @default(INDIVIDUAL) @map("origen_captura")
+  vendedorReferencia String?                  @map("vendedor_referencia")
+  modalidad          ModalidadPago
+  medioPagoInicial   MedioPago?               @map("medio_pago_inicial")
+  fechaVencimiento   DateTime?                @map("fecha_vencimiento") @db.Date
+  total              Decimal                  @db.Decimal(14, 2)
+  abonoInicial       Decimal                  @default(0) @map("abono_inicial") @db.Decimal(14, 2)
+  saldoPendiente     Decimal                  @map("saldo_pendiente") @db.Decimal(14, 2)
+  estado             EstadoDocumento          @default(ACTIVO)
+  observaciones      String?
+  motivoAnulacion    String?                  @map("motivo_anulacion")
+  usuarioId          Int                      @map("usuario_id")
+  usuario            Usuario                  @relation(fields: [usuarioId], references: [id])
+  createdAt          DateTime                 @default(now()) @map("created_at")
+
+  detalles           DetalleVenta[]
+  devoluciones       DevolucionVenta[]
+  aplicacionesAbono  AplicacionAbonoCliente[]
+
+  @@index([fechaOperativa])
+  @@index([terceroClienteId, estado])
+  @@map("ventas")
+}
+
+model DetalleVenta {
+  id                  Int                     @id @default(autoincrement())
+  ventaId             Int                     @map("venta_id")
+  venta               Venta                   @relation(fields: [ventaId], references: [id])
+  productoId          Int                     @map("producto_id")
+  producto            Producto                @relation(fields: [productoId], references: [id])
+  cantidadBultos      Decimal                 @map("cantidad_bultos") @db.Decimal(12, 2)
+  cantidadDevuelta    Decimal                 @default(0) @map("cantidad_devuelta") @db.Decimal(12, 2)
+  modoPrecio          ModoPrecio              @default(UNITARIO) @map("modo_precio")
+  precioUnitarioRef   Decimal                 @map("precio_unitario_ref") @db.Decimal(14, 4)
+  descuento           Decimal                 @default(0) @db.Decimal(14, 2)
+  subtotal            Decimal                 @db.Decimal(14, 2)
+
+  detallesDevolucion  DetalleDevolucionVenta[]
+
+  @@map("detalles_venta")
+}
+
+model DevolucionVenta {
+  id                   Int                      @id @default(autoincrement())
+  consecutivo          String                   @unique
+  fechaOperativa       DateTime                 @map("fecha_operativa") @db.Date
+  ventaId              Int                      @map("venta_id")
+  venta                Venta                    @relation(fields: [ventaId], references: [id])
+  totalDevuelto        Decimal                  @map("total_devuelto") @db.Decimal(14, 2)
+  montoCartera         Decimal                  @default(0) @map("monto_cartera") @db.Decimal(14, 2)
+  montoReembolsadoCaja Decimal                  @default(0) @map("monto_reembolsado_caja") @db.Decimal(14, 2)
+  medioPagoReembolso   MedioPago?               @map("medio_pago_reembolso")
+  estado               EstadoDocumento          @default(ACTIVO)
+  motivo               String
+  motivoAnulacion      String?                  @map("motivo_anulacion")
+  usuarioId            Int                      @map("usuario_id")
+  usuario              Usuario                  @relation(fields: [usuarioId], references: [id])
+  createdAt            DateTime                 @default(now()) @map("created_at")
+
+  detalles             DetalleDevolucionVenta[]
+
+  @@index([fechaOperativa])
+  @@map("devoluciones_venta")
+}
+
+model DetalleDevolucionVenta {
+  id              Int             @id @default(autoincrement())
+  devolucionId    Int             @map("devolucion_id")
+  devolucion      DevolucionVenta @relation(fields: [devolucionId], references: [id])
+  detalleVentaId  Int             @map("detalle_venta_id")
+  detalleVenta    DetalleVenta    @relation(fields: [detalleVentaId], references: [id])
+  cantidadBultos  Decimal         @map("cantidad_bultos") @db.Decimal(12, 2)
+  subtotalDevuelto Decimal        @map("subtotal_devuelto") @db.Decimal(14, 2)
+
+  @@map("detalles_devolucion_venta")
+}
+
+model AbonoCliente {
+  id                  Int                      @id @default(autoincrement())
+  consecutivo         String                   @unique
+  fechaOperativa      DateTime                 @map("fecha_operativa") @db.Date
+  terceroClienteId    Int                      @map("tercero_cliente_id")
+  terceroCliente      Tercero                  @relation(fields: [terceroClienteId], references: [id])
+  montoRecibido       Decimal                  @map("monto_recibido") @db.Decimal(14, 2)
+  descuentoProntoPago Decimal                  @default(0) @map("descuento_pronto_pago") @db.Decimal(14, 2)
+  medioPago           MedioPago                @map("medio_pago")
+  referencia          String?
+  estado              EstadoDocumento          @default(ACTIVO)
+  observaciones       String?
+  motivoAnulacion     String?                  @map("motivo_anulacion")
+  usuarioId           Int                      @map("usuario_id")
+  usuario             Usuario                  @relation(fields: [usuarioId], references: [id])
+  createdAt           DateTime                 @default(now()) @map("created_at")
+
+  aplicaciones        AplicacionAbonoCliente[]
+
+  @@index([fechaOperativa])
+  @@index([terceroClienteId])
+  @@map("abonos_clientes")
+}
+
+model AplicacionAbonoCliente {
+  id                Int          @id @default(autoincrement())
+  abonoClienteId    Int          @map("abono_cliente_id")
+  abonoCliente      AbonoCliente @relation(fields: [abonoClienteId], references: [id])
+  ventaId           Int          @map("venta_id")
+  venta             Venta        @relation(fields: [ventaId], references: [id])
+  montoAplicado     Decimal      @map("monto_aplicado") @db.Decimal(14, 2)
+  descuentoAplicado Decimal      @default(0) @map("descuento_aplicado") @db.Decimal(14, 2)
+
+  @@map("aplicaciones_abono_cliente")
+}
+
+model CruceCuentasTercero {
+  id              Int             @id @default(autoincrement())
+  consecutivo     String          @unique
+  fechaOperativa  DateTime        @map("fecha_operativa") @db.Date
+  terceroId       Int             @map("tercero_id")
+  tercero         Tercero         @relation(fields: [terceroId], references: [id])
+  montoCruzado    Decimal         @map("monto_cruzado") @db.Decimal(14, 2)
+  detalleCruce    Json            @map("detalle_cruce")
+  estado          EstadoDocumento @default(ACTIVO)
+  observaciones   String?
+  motivoAnulacion String?         @map("motivo_anulacion")
+  usuarioId       Int             @map("usuario_id")
+  usuario         Usuario         @relation(fields: [usuarioId], references: [id])
+  createdAt       DateTime        @default(now()) @map("created_at")
+
+  @@index([fechaOperativa])
+  @@index([terceroId])
+  @@map("cruces_cuentas_tercero")
+}
+
+// ============================================================================
+// E. INVENTARIO, RECLASIFICACIÓN Y FOTOS DE VALORACIÓN (5)
+// ============================================================================
+
+model ReclasificacionInventario {
+  id               Int                          @id @default(autoincrement())
+  consecutivo      String                       @unique
+  fechaOperativa   DateTime                     @map("fecha_operativa") @db.Date
+  variedadId       Int?                         @map("variedad_id")
+  variedad         VariedadPapa?                @relation(fields: [variedadId], references: [id])
+  deltaNetoBultos  Decimal                      @map("delta_neto_bultos") @db.Decimal(12, 2)
+  tipoResultado    TipoResultadoReclasificacion @map("tipo_resultado")
+  motivo           String?
+  observaciones    String?
+  estado           EstadoDocumento              @default(ACTIVO)
+  motivoAnulacion  String?                      @map("motivo_anulacion")
+  usuarioId        Int                          @map("usuario_id")
+  usuario          Usuario                      @relation(fields: [usuarioId], references: [id])
+  createdAt        DateTime                     @default(now()) @map("created_at")
+
+  detalles         DetalleReclasificacion[]
+
+  @@index([fechaOperativa])
+  @@map("reclasificaciones_inventario")
+}
+
+model DetalleReclasificacion {
+  id                  Int                       @id @default(autoincrement())
+  reclasificacionId   Int                       @map("reclasificacion_id")
+  reclasificacion     ReclasificacionInventario @relation(fields: [reclasificacionId], references: [id])
+  productoId          Int                       @map("producto_id")
+  producto            Producto                  @relation(fields: [productoId], references: [id])
+  deltaBultos         Decimal                   @map("delta_bultos") @db.Decimal(12, 2)
+  stockAntes          Decimal                   @map("stock_antes") @db.Decimal(12, 2)
+  stockDespues        Decimal                   @map("stock_despues") @db.Decimal(12, 2)
+
+  @@map("detalles_reclasificacion")
+}
+
+model MovimientoInventario {
+  id              Int                  @id @default(autoincrement())
+  fechaOperativa  DateTime             @map("fecha_operativa") @db.Date
+  productoId      Int                  @map("producto_id")
+  producto        Producto             @relation(fields: [productoId], references: [id])
+  tipo            TipoMovimientoKardex
+  deltaBultos     Decimal              @map("delta_bultos") @db.Decimal(12, 2)
+  saldoResultante Decimal              @map("saldo_resultante") @db.Decimal(12, 2)
+  valorUnitario   Decimal?             @map("valor_unitario") @db.Decimal(14, 2)
+  entidadOrigen   String               @map("entidad_origen")
+  entidadOrigenId Int                  @map("entidad_origen_id")
+  consecutivoRef  String?              @map("consecutivo_ref")
+  usuarioId       Int                  @map("usuario_id")
+  usuario         Usuario              @relation(fields: [usuarioId], references: [id])
+  createdAt       DateTime             @default(now()) @map("created_at")
+
+  @@index([productoId, fechaOperativa])
+  @@index([entidadOrigen, entidadOrigenId])
+  @@map("movimientos_inventario")
+}
+
+model FotoInventario {
+  id                    Int                     @id @default(autoincrement())
+  fechaOperativa        DateTime                @unique @map("fecha_operativa") @db.Date
+  totalBultos           Decimal                 @map("total_bultos") @db.Decimal(12, 2)
+  valorTotalInventario  Decimal                 @map("valor_total_inventario") @db.Decimal(14, 2)
+  esCorteInicial        Boolean                 @default(false) @map("es_corte_inicial")
+  observaciones         String?
+  actualizadoPorId      Int                     @map("actualizado_por_id")
+  actualizadoPor        Usuario                 @relation(fields: [actualizadoPorId], references: [id])
+  createdAt             DateTime                @default(now()) @map("created_at")
+  updatedAt             DateTime                @updatedAt @map("updated_at")
+
+  detalles              DetalleFotoInventario[]
+
+  @@map("fotos_inventario")
+}
+
+model DetalleFotoInventario {
+  id               Int            @id @default(autoincrement())
+  fotoInventarioId Int            @map("foto_inventario_id")
+  fotoInventario   FotoInventario @relation(fields: [fotoInventarioId], references: [id], onDelete: Cascade)
+  productoId       Int            @map("producto_id")
+  producto         Producto       @relation(fields: [productoId], references: [id])
+  stockBultos      Decimal        @map("stock_bultos") @db.Decimal(12, 2)
+  valorUnitario    Decimal        @map("valor_unitario") @db.Decimal(14, 2)
+  subtotalValor    Decimal        @map("subtotal_valorizado") @db.Decimal(14, 2)
+
+  @@map("detalles_foto_inventario")
+}
+
+// ============================================================================
+// F. CAJA, PRÉSTAMOS Y CORTES DE GANANCIAS (5)
+// ============================================================================
+
+model JornadaCaja {
+  id                       Int               @id @default(autoincrement())
+  fechaOperativa           DateTime          @unique @map("fecha_operativa") @db.Date
+  estado                   EstadoJornadaCaja @default(ABIERTA)
+  consecutivoCierre        String?           @unique @map("consecutivo_cierre")
+
+  saldoInicialEfectivo     Decimal           @default(0) @map("saldo_inicial_efectivo") @db.Decimal(14, 2)
+  saldoInicialTransf       Decimal           @default(0) @map("saldo_inicial_transf") @db.Decimal(14, 2)
+  entradasEfectivo         Decimal           @default(0) @map("entradas_efectivo") @db.Decimal(14, 2)
+  entradasTransf           Decimal           @default(0) @map("entradas_transf") @db.Decimal(14, 2)
+  salidasEfectivo          Decimal           @default(0) @map("salidas_efectivo") @db.Decimal(14, 2)
+  salidasTransf            Decimal           @default(0) @map("salidas_transf") @db.Decimal(14, 2)
+  saldoEsperadoEfectivo    Decimal           @default(0) @map("saldo_esperado_efectivo") @db.Decimal(14, 2)
+  saldoEsperadoTransf      Decimal           @default(0) @map("saldo_esperado_transf") @db.Decimal(14, 2)
+  saldoRealEfectivo        Decimal?          @map("saldo_real_efectivo") @db.Decimal(14, 2)
+  saldoRealTransf          Decimal?          @map("saldo_real_transf") @db.Decimal(14, 2)
+  diferenciaEfectivo       Decimal           @default(0) @map("diferencia_efectivo") @db.Decimal(14, 2)
+  diferenciaTransf         Decimal           @default(0) @map("diferencia_transf") @db.Decimal(14, 2)
+  saldoTotalCaja           Decimal           @default(0) @map("saldo_total_caja") @db.Decimal(14, 2)
+
+  observacionesCierre      String?           @map("observaciones_cierre")
+  motivoReapertura         String?           @map("motivo_reapertura")
+  usuarioId                Int               @map("usuario_id")
+  usuario                  Usuario           @relation("JornadaUsuario", fields: [usuarioId], references: [id])
+  cerradaAt                DateTime?         @map("cerrada_at")
+  createdAt                DateTime          @default(now()) @map("created_at")
+  updatedAt                DateTime          @updatedAt @map("updated_at")
+
+  movimientos              MovimientoCaja[]
+
+  @@map("jornadas_caja")
+}
+
+model MovimientoCaja {
+  id               Int                     @id @default(autoincrement())
+  fechaOperativa   DateTime                @map("fecha_operativa") @db.Date
+  jornadaCajaId    Int                     @map("jornada_caja_id")
+  jornadaCaja      JornadaCaja             @relation(fields: [jornadaCajaId], references: [id])
+  tipo             TipoMovimientoCaja
+  medioPago        MedioPago               @map("medio_pago")
+  categoria        CategoriaMovimientoCaja
+  subcategoria     String?
+  terceroId        Int?                    @map("tercero_id")
+  tercero          Tercero?                @relation(fields: [terceroId], references: [id])
+  monto            Decimal                 @db.Decimal(14, 2)
+  descripcion      String?
+  referencia       String?
+  entidadOrigen    String?                 @map("entidad_origen")
+  entidadOrigenId  Int?                    @map("entidad_origen_id")
+  estado           EstadoDocumento         @default(ACTIVO)
+  usuarioId        Int                     @map("usuario_id")
+  usuario          Usuario                 @relation(fields: [usuarioId], references: [id])
+  createdAt        DateTime                @default(now()) @map("created_at")
+
+  movimientosPrestamo MovimientoPrestamo[]
+
+  @@index([fechaOperativa, estado])
+  @@index([jornadaCajaId])
+  @@map("movimientos_caja")
+}
+
+model Prestamo {
+  id                Int                  @id @default(autoincrement())
+  consecutivo       String               @unique
+  tipo              TipoPrestamo
+  terceroId         Int                  @map("tercero_id")
+  tercero           Tercero              @relation(fields: [terceroId], references: [id])
+  fechaOperativa    DateTime             @map("fecha_operativa") @db.Date
+  montoPrincipal    Decimal              @map("monto_principal") @db.Decimal(14, 2)
+  saldoCapital      Decimal              @map("saldo_capital") @db.Decimal(14, 2)
+  desembolsoEnCaja  Boolean              @default(true) @map("desembolso_en_caja")
+  medioPago         MedioPago?           @map("medio_pago")
+  observaciones     String?
+  estado            EstadoDocumento      @default(ACTIVO)
+  usuarioId         Int                  @map("usuario_id")
+  usuario           Usuario              @relation(fields: [usuarioId], references: [id])
+  createdAt         DateTime             @default(now()) @map("created_at")
+
+  movimientos       MovimientoPrestamo[]
+
+  @@index([tipo, estado])
+  @@map("prestamos")
+}
+
+model MovimientoPrestamo {
+  id               Int             @id @default(autoincrement())
+  prestamoId       Int             @map("prestamo_id")
+  prestamo         Prestamo        @relation(fields: [prestamoId], references: [id])
+  fechaOperativa   DateTime        @map("fecha_operativa") @db.Date
+  tipo             String          // DESEMBOLSO | ABONO
+  abonoCapital     Decimal         @map("abono_capital") @db.Decimal(14, 2)
+  montoIntereses   Decimal         @default(0) @map("monto_intereses") @db.Decimal(14, 2)
+  medioPago        MedioPago?      @map("medio_pago")
+  movimientoCajaId Int?            @map("movimiento_caja_id")
+  movimientoCaja   MovimientoCaja? @relation(fields: [movimientoCajaId], references: [id])
+  observaciones    String?
+  estado           EstadoDocumento @default(ACTIVO)
+  usuarioId        Int             @map("usuario_id")
+  usuario          Usuario         @relation(fields: [usuarioId], references: [id])
+  createdAt        DateTime        @default(now()) @map("created_at")
+
+  @@map("movimientos_prestamo")
+}
+
+model CorteGanancia {
+  id                     Int              @id @default(autoincrement())
+  consecutivo            String           @unique
+  fechaInicial           DateTime         @map("fecha_inicial") @db.Date
+  fechaFinal             DateTime         @map("fecha_final") @db.Date
+  utilidadBrutaCalc      Decimal          @map("utilidad_bruta_calculada") @db.Decimal(14, 2)
+  gastosCalculados       Decimal          @map("gastos_calculados") @db.Decimal(14, 2)
+  utilidadNetaCalc       Decimal          @map("utilidad_neta_calculada") @db.Decimal(14, 2)
+  montoTrasladadoCxp     Decimal          @map("monto_trasladado_cxp") @db.Decimal(14, 2)
+  terceroSocioId         Int              @map("tercero_socio_id")
+  terceroSocio           Tercero          @relation(fields: [terceroSocioId], references: [id])
+  obligacionCompraId     Int              @map("obligacion_compra_id")
+  obligacionCompra       ObligacionCompra @relation(fields: [obligacionCompraId], references: [id])
+  observaciones          String?
+  estado                 EstadoDocumento  @default(ACTIVO)
+  usuarioId              Int              @map("usuario_id")
+  usuario                Usuario          @relation(fields: [usuarioId], references: [id])
+  createdAt              DateTime         @default(now()) @map("created_at")
+
+  @@map("cortes_ganancias")
+}
